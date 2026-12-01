@@ -25,6 +25,10 @@ export function castMaxAge(ev: SkillCastEvent): number {
     case 'muda_hit': return 0.35;
     case 'muda_barrage': return 1.35;
     case 'dodge': return 0.4;
+    case 'freeze_shock': return 1.6;
+    case 'fusion_bolt': return 1.65;
+    case 'ice_beam': return 0.85;
+    case 'kyurem_basic_aoe': return 0.45;
     default: return 0.65;
   }
 }
@@ -53,7 +57,8 @@ export function visibleCasts(sim: Sim, viewL: number, viewR: number): SkillCastE
       ev.skillId === 'muda_barrage' ||
       ev.skillId === 'road_roller_muda' ||
       ev.skillId === 'muda_hit' ||
-      ev.skillId === 'dodge'
+      ev.skillId === 'dodge' ||
+      ev.skillId === 'kyurem_basic_aoe'
     ) cheap.push(ev);
     else heavy.push(ev);
   }

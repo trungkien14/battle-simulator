@@ -1,71 +1,41 @@
-# Learning — hướng MLOps/DevOps
+# Learning (DevOps / MLOps)
 
-## Phiên 186 — giải thích "Lugia làm mỏ neo cho hậu tuyến" (không đổi code)
+## (1) Cấu hình & biến môi trường
+- Data-driven Config & Asset Bundling (`src/data/units.json`, `src/render/spriteData/blackKyuremSheets.ts`, ngưỡng `MELEE_MAX_RANGE` trong `src/sim/sim.ts`): `config-driven deployment`, `JSON schema validation`, `static asset bundling`, `base64 embedding`, `config vs code constant`, `config drift`, `single source of truth`, `docs-as-code`, `derived value vs config`, `dead config`, `unused export lint (knip, ts-prune)`, `tunable constants externalization`, `docs drift check` (thêm vị trí: hằng số choáng/aura trong `src/sim/skills/*.ts` + `src/sim/passives.ts` bị lặp lại trong `desc` và comment; `docs/black_kyurem_comparison.md` tính từ `units.json` + `classBuffs.ts`; `KYUREM_CHARGE_TIME_REDUCTION` khai báo ở `src/sim/combat.ts` nhưng `chargeDuration` hardcode trong `src/sim/skills/{freezeShock,fusionBolt}.ts`; `METEOR_DAMAGE_FRAC`/`METEOR_DAMAGE_FRAC_MAX` trong `src/sim/constants.ts`: `config change audit`, `git blame on config`, `parameter ramp (start/end value)`; thêm: `METEOR_START_SEC`/`METEOR_CROWD_SIDE_BONUS` đã khai báo trong `constants.ts` nhưng `sim.ts` chưa import: `half-applied change`, `wiring check (grep/lint no-unused)`)
 
-### 1. Cấu hình tách khỏi code (config-driven behavior)
-Hành vi của Lugia/Regigigas khác nhau chỉ vì dữ liệu `classes` trong `units.json` + vài hàm thuần (`isFrontline`, `isPillarCaster`), không có `if (id === 'lugia')` rải trong sim. Đổi hành vi = đổi cấu hình hoặc 1 điểm gọi, dễ review/rollback.
-Từ khóa: 12-factor app config, feature flag, config as data, GitOps.
+## (2) Build & CI
+- Type-Checking Gate trong CI (`npx tsc --noEmit` kiểm tra hợp đồng giữa `src/sim/skills/iceBeam.ts`, `src/sim/skills/freezeShock.ts` và `src/render/vfx/{iceBeam,freezeShock}.tsx`): `CI pipeline gate`, `static type checking`, `fail-fast build`, `pre-merge check`
+- UI Bundle & Viewport Gate (`App.tsx` HUD overlay & modal tab): `E2E smoke test`, `viewport matrix`, `OTA update (EAS Update)`, `bundle size budget`
 
-### 2. Tái lập kết quả (reproducibility) bằng seed
-Sim dùng RNG có seed (mulberry32) + bước thời gian cố định 30 tick/s nên cùng seed = cùng trận. Đây là cùng ý tưởng với tái lập thí nghiệm ML (cố định seed, version dữ liệu/mô hình) và debug sự cố bằng replay.
-Từ khóa: deterministic build, random seed, experiment tracking (MLflow), reproducible pipeline.
+## (3) Release & rollback
+- Cross-Layer Contract & Visual Regression (`chargeDuration`, `castMaxAge`, `freezeShockMotion`, `fusionBoltMotion` giữa `src/sim/skills/{freezeShock,fusionBolt}.ts`, `src/render/sprites.ts`, `src/render/vfx/castLifetime.ts`, `src/render/vfx/fusionBolt.tsx`): `contract testing`, `visual regression testing`, `canary release`, `feature flag rollback`, `kill switch`, `runtime vs build-time flag` (thêm vị trí: `Sim.randomEventsEnabled` trong `src/sim/sim.ts`)
 
-### Câu hỏi kiểm tra (Phiên 186)
-1. Nếu một ngày bạn thêm nhân vật mới vào `units.json` mà quên khai báo `classes`, bạn sẽ phát hiện lỗi này ở khâu nào của pipeline (build, test, runtime) và muốn nó bị chặn ở khâu nào?
-2. Một lỗi chỉ xuất hiện ở trận của người dùng nhưng bạn không tái hiện được trên máy mình: cần lưu/log những thông tin nào (gợi ý: liên quan tới seed và phiên bản) để dựng lại đúng trận đó?
+## (5) Tái lập kết quả & versioning (MLOps)
+- Seeded PRNG & Deterministic Simulation (`src/sim/skills/kyuremAoe.ts`, `src/sim/passives.ts`, `kyuremDrRemaining` giảm theo `dt` trong `src/sim/sim.ts`): `deterministic RNG`, `reproducibility`, `seed management`, `simulation replay`, `run manifest`, `fixed-timestep state decay` (thêm vị trí: nhánh bỏ qua rng khi tắt sự kiện trong `Sim.step`; `spawnMeteor` chỉnh xác suất bên đông bằng hệ số nhân trọng số: `weighted sampling`, `RNG call-count invariance`, `golden-file replay test`)
 
-## Phiên 187 — Lugia "lai" đứng trụ + kite
+## (6) Logging, monitoring & debug
+- Render Performance Monitoring & Frame Budget (`MAX_HEAVY_CASTS` trong `src/render/vfx/castLifetime.ts`, số node Skia trong `src/render/vfx/fusionBolt.tsx`, `drawKyuremBasicAoe` trong `src/render/vfx/imperative.ts`): `FPS profiling`, `frame budget`, `JS thread bottleneck`, `client telemetry`, `imperative SkPicture batching`, `SkPath allocation & GC pressure`
 
-### 1. Rollback bằng cấu hình (config-driven rollback / kill switch)
-Hành vi mới nằm sau 2 hằng số `PILLAR_KITE_DIST_FRAC` và `PILLAR_KITE_HP_FRAC`. Đặt cả hai về 0 là quay về hành vi cũ mà không cần revert code. Đây là ý tưởng của feature flag / kill switch: tách "triển khai code" khỏi "bật tính năng", để rollback nhanh và rủi ro thấp.
-Từ khóa: feature flag, kill switch, progressive delivery, canary release, rollback strategy.
-
-### 2. Kiểm thử logic thuần ngoài môi trường thật (smoke test trước CI)
-Hàm `pillarShouldKite` là hàm thuần (không rng, không trạng thái) nên chạy thử bằng script nhỏ để thấy khoảng cách hội tụ (~76 rồi dừng), thay vì chờ xem trận. Nhưng script chỉ là smoke test: bản sao logic có thể lệch code thật, nên vẫn cần `npm run typecheck` và xem trận trong CI/staging.
-Từ khóa: unit test, smoke test, CI pipeline, test pyramid, staging environment.
-
-### Câu hỏi kiểm tra (Phiên 187)
-1. Nếu hằng số kite này nằm trong file cấu hình đọc lúc chạy thay vì hard-code, bạn sẽ đổi và rollback nó ở môi trường production như thế nào, và cần theo dõi chỉ số nào để biết thay đổi có gây hại không?
-2. Script thử nghiệm của phiên này chạy trên bản sao logic chứ không phải code thật. Pipeline CI nên có bước nào để bắt lỗi lệch giữa bản sao và code thật?
-
-## Phiên 188 — cập nhật readme.md (không đổi code)
-
-### 1. Docs-as-code và tài liệu bị lệch (documentation drift)
-Readme nằm trong repo cùng code nên được review/version bằng git như code. Readme cũ chỉ nói Lugia và 19 chỉ số trong khi code đã có 6 nhân vật và 20 chỉ số: đó là drift. Cách chống: có một nguồn sự thật (ở đây là CONTEXT.md), readme chỉ tóm tắt và trỏ tới nguồn đó, và cập nhật tài liệu như một bước trong quy trình release.
-Từ khóa: docs as code, runbook, single source of truth, definition of done, changelog.
-
-### 2. Lệnh cài đặt tái lập được (lockfile, `npm ci`)
-Readme hướng dẫn `npm install` cho máy dev; trong CI/build server thường dùng `npm ci` để cài đúng phiên bản trong lockfile và fail nếu lockfile lệch `package.json`. Đây là nền tảng của build tái lập được, cùng tinh thần với việc ghim version dữ liệu/mô hình trong MLOps.
-Từ khóa: package-lock.json, `npm ci`, reproducible build, dependency pinning, Docker layer cache.
-
-### Câu hỏi kiểm tra (Phiên 188)
-1. Làm thế nào để pipeline CI tự phát hiện readme nói "`npm run typecheck`" nhưng script đó đã bị xóa khỏi `package.json`?
-2. Khác biệt giữa `npm install` và `npm ci` ảnh hưởng thế nào tới việc build lại cùng một bản release sau 6 tháng?
-
-## Phiên 188b — cập nhật docs/units và passives.md (không đổi code)
-
-### 1. Nguồn sự thật là dữ liệu cấu hình, tài liệu phải sinh/đối chiếu từ đó
-Chỉ số thật nằm ở `units.json` (+ buff class tính lúc chạy), còn docs chép tay nên lệch (tầm 48 vs 100, Mega 50% vs 65%). Trong vận hành đây là lỗi configuration drift: giá trị khai báo khác giá trị đang chạy. Cách giảm: sinh tài liệu từ cấu hình, hoặc thêm bước CI so sánh.
-Từ khóa: configuration drift, infrastructure as code, single source of truth, generated docs, schema validation.
-
-### 2. Chuỗi giá trị hiệu lực (base config + overlay lúc chạy)
-Chiều giá trị cuối cùng = `units.json` gốc, rồi buff class, rồi Mega/passive theo thời gian. Tương tự cấu hình ứng dụng: file mặc định, biến môi trường ghi đè, flag lúc chạy. Debug sự cố cần biết giá trị hiệu lực (effective config), không chỉ file gốc.
-Từ khóa: config precedence, environment overrides, 12-factor config, `kubectl get -o yaml` (effective config), ConfigMap.
-
-### Câu hỏi kiểm tra (Phiên 188b)
-1. Nếu một dịch vụ chạy với giá trị khác file cấu hình trong repo, bạn cần log hay endpoint nào để xem "cấu hình đang thực sự hiệu lực" trên server?
-2. Bạn sẽ thêm bước nào vào CI để phát hiện khi `units.json` đổi mà tài liệu (docs/units) chưa đổi theo?
-
-## Phiên 188c — tạo hồ sơ Rayquaza, Dio (không đổi code)
-
-### 1. Phiên bản hóa và tái lập kết quả (determinism trong trận)
-Dio dùng `Math.random()` cho độ lệch vị trí hiệu ứng MUDA (chỉ ảnh hưởng hình ảnh), còn mọi ngẫu nhiên ảnh hưởng kết quả đi qua RNG có seed. Phân tách "ngẫu nhiên cho trình diễn" khỏi "ngẫu nhiên cho kết quả" giống việc cố định seed khi huấn luyện/đánh giá mô hình để so sánh được hai phiên bản.
-Từ khóa: random seed, reproducible training, experiment tracking, A/B comparison, deterministic replay.
-
-### 2. Giới hạn tài nguyên và giảm tải (throttle, cap)
-Sim có trần `OBSTACLE_MAX`, `MAX_HEAVY_CASTS`, throttle âm thanh để không quá tải khi đông quân. Tương tự rate limit, resource limit/request trong container để một thành phần không làm sập cả dịch vụ.
-Từ khóa: rate limiting, resource limits (cgroups), Kubernetes requests/limits, backpressure, load shedding.
-
-### Câu hỏi kiểm tra (Phiên 188c)
-1. Khi so sánh hai phiên bản mô hình trên cùng tập đánh giá, bạn cần cố định và ghi lại những gì để kết quả hai lần chạy so sánh được?
-2. Một container vượt giới hạn bộ nhớ trên server sẽ thấy triệu chứng gì trong log/monitoring, và bạn điều tra từ đâu trước?
+## Câu hỏi
+- Khi thay đổi tham số trong file cấu hình JSON ở production, làm thế nào kiểm tra schema trước khi deploy để tránh crash lúc runtime?
+- Tại sao bước `tsc --noEmit` cần chạy như một gate bắt buộc trong CI thay vì chỉ dựa vào kiểm tra trên máy dev trước khi build bundle?
+- Nếu typecheck pass nhưng chưa có test runtime cho module render/VFX, bước kiểm chứng nào trong pipeline CI/CD giúp giảm rủi ro lỗi khi release?
+- Việc nhúng asset dạng base64 trực tiếp vào bundle code ảnh hưởng gì đến kích thước artifact build và thời gian khởi động container/app?
+- Trong pipeline ML/simulation, tại sao phải cô lập luồng RNG theo từng thành phần thay vì dùng chung một `Math.random()` toàn cục?
+- Khi nâng cấp phiên bản logic tính toán (như thêm passive aura mới), cần version những thành phần nào để vẫn tái lập được kết quả cũ?
+- Khi một công tắc tính năng đổi được lúc đang chạy (không cần build lại), cần log/metric gì để điều tra sự cố biết ai bật/tắt nó và lúc nào?
+- Nếu kết quả mô phỏng phụ thuộc cả seed lẫn một cờ cấu hình, cần lưu thông tin nào cùng mỗi lần chạy để tái lập chính xác về sau?
+- Khi một tham số vừa nằm trong file cấu hình vừa có ngưỡng hardcode trong code, làm sao phát hiện lệch giữa hai nơi trước khi deploy?
+- Khi hai service hoặc module tách rời dùng chung một hằng số thời gian/tọa độ, kiểm thử hợp đồng (contract test) trong CI ngăn lỗi lệch pha lúc release như thế nào?
+- Nếu một bản release mới gây lỗi hiển thị hoặc hiệu năng trên thiết bị người dùng mà không báo lỗi compile, cơ chế canary hoặc feature flag giúp rollback nhanh ra sao?
+- Khi thêm nhiều node đồ họa vào màn hình, làm sao thu thập chỉ số frame drop/FPS từ thiết bị thật để phát hiện nghẽn cổ chai sau release?
+- Cần đặt ngưỡng cảnh báo (alert threshold) cho độ trễ khung hình như thế nào để cân bằng giữa chất lượng hiển thị và tính ổn định trên thiết bị cấu hình thấp?
+- Khi chỉ sửa giao diện client (`App.tsx`) mà không đụng native code, cơ chế OTA update giúp phát hành và rollback nhanh hơn build store truyền thống như thế nào?
+- Trong CI cho ứng dụng mobile, cần kiểm thử trên ma trận kích thước màn hình (viewport matrix) nào để tránh lỗi tràn hoặc che khuất nút bấm khi release?
+- Khi tài liệu chứa số liệu tính tay từ file cấu hình, bước nào trong CI tự phát hiện tài liệu lệch so với nguồn sau mỗi lần đổi cấu hình?
+- Một số liệu cân bằng đổi ở code nhưng còn số cũ trong chuỗi mô tả/tài liệu thì pipeline nên tự sinh hay tự kiểm để tránh lệch?
+- Một hằng số cấu hình được khai báo và export nhưng không nơi nào dùng thì bước nào trong CI phát hiện được?
+- Khi giá trị mặc định nằm ở hai nơi (hằng số dùng chung và số cứng trong module), review/deploy cần kiểm tra gì để chắc cấu hình thật sự có hiệu lực?
+- Khi chỉnh một tham số có giá trị đầu và giá trị cuối (ramp), làm sao ghi lại và truy vết ai đổi giá trị nào, lúc nào, để rollback đúng một thay đổi?
+- Khi một thay đổi cấu hình đã khai báo nhưng chưa được code nào dùng, check nào trong CI/review phát hiện trước khi deploy?
+- Khi đổi số lần gọi RNG trong mô phỏng, bước nào trong CI phát hiện kết quả replay cũ không còn khớp?

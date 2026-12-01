@@ -13,6 +13,7 @@ export const PASSIVE_BY_DEF: Record<string, { id: string; name: string; desc: st
   rayquaza: { id: 'delta_stream', name: 'Delta Stream', desc: 'Mỗi đòn đánh thường chí mạng giảm 0.5s hồi mọi chiêu.' },
   regigigas: { id: 'slow_start', name: 'Slow Start', desc: '8s đầu: tốc đánh và tốc chạy -35%; sau đó +25% công vật lý và tốc đánh.' },
   dio: { id: 'vampirism', name: 'Vampirism', desc: 'Hồi ~16.15% sát thương thực gây ra bằng Muda (chỉ còn 40% mức hồi khi máu trên 80%).' },
+  black_kyurem: { id: 'chilling_aura', name: 'Chilling Aura', desc: 'Làm chậm 30% tốc đánh và tốc chạy của kẻ địch trong vòng 3 tiles (60px).' },
 };
 
 /** Multiscale: cứ MULTISCALE_MISSING_STEP (2%) máu đã mất = MULTISCALE_REDUCTION_STEP (1%) miễn thương, tuyến tính; tối đa 50% khi máu về 0. */
@@ -97,4 +98,22 @@ export function updatePassive(u: Unit, nowSec: number) {
     u.stats.physicalAttack *= 1 + SLOW_START_BONUS;
     u.slowStartPhase = 2;
   }
+}
+
+/** Chilling Aura (Black Kyurem): bán kính 3 tiles (60px) và mức làm chậm tốc đánh + tốc chạy (không cộng dồn). */
+const CHILLING_AURA_RADIUS = 60;
+const CHILLING_AURA_SLOW = 0.3;
+
+/** Trả mức làm chậm từ aura Black Kyurem địch gần nhất trong vòng 3 tiles (giảm theo tenacity), 0 nếu ngoài tầm. */
+export function computeAuraSlow(u: Unit, allUnits: Unit[]): number {
+  for (const other of allUnits) {
+    if (!other.alive || other.team === u.team || other.defId !== 'black_kyurem') continue;
+    const dx = other.x - u.x;
+    const dy = other.y - u.y;
+    const r = CHILLING_AURA_RADIUS + other.size * 0.5;
+    if (dx * dx + dy * dy <= r * r) {
+      return CHILLING_AURA_SLOW * (1 - Math.min(0.85, u.stats.tenacity));
+    }
+  }
+  return 0;
 }

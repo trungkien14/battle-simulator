@@ -20,6 +20,9 @@ import { renderRoadRoller } from './roadRoller';
 import { renderMudaHit } from './mudaHit';
 import { renderMudaBarrage } from './mudaBarrage';
 import { renderWhirlwind } from './whirlwind';
+import { renderFreezeShock } from './freezeShock';
+import { renderFusionBolt } from './fusionBolt';
+import { renderIceBeam } from './iceBeam';
 import type { CastVfxContext, CastVfxRenderer } from './vfxTypes';
 
 export type { CastVfxContext, CastVfxRenderer } from './vfxTypes';
@@ -54,6 +57,9 @@ const CAST_VFX: Record<string, CastVfxRenderer> = {
   muda_hit: renderMudaHit,
   muda_barrage: renderMudaBarrage,
   dodge: renderDodge,
+  freeze_shock: renderFreezeShock,
+  fusion_bolt: renderFusionBolt,
+  ice_beam: renderIceBeam,
 };
 
 /**

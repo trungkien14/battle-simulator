@@ -360,5 +360,64 @@
         "multiplier": 0
       }
     ]
+  },
+  {
+    "id": "black_kyurem",
+    "classes": ["fighter", "mage"],
+    "name": "Black Kyurem",
+    "color": "#38bdf8",
+    "size": 28,
+    "cost": 135,
+    "stats": {
+      "maxHp": 460,
+      "physicalAttack": 11,
+      "magicAttack": 15,
+      "maxMana": 100,
+      "armor": 6.0,
+      "magicDefense": 6.5,
+      "attackSpeed": 0.9,
+      "moveSpeed": 35,
+      "dodge": 0.025,
+      "hpRegen": 8,
+      "manaRegen": 14,
+      "attackRange": 70,
+      "critRate": 0.25,
+      "critDamage": 1.75,
+      "tenacity": 0.45
+    },
+    "skills": [
+      {
+        "id": "freeze_shock",
+        "name": "Freeze Shock",
+        "manaCost": 55,
+        "cooldown": 8,
+        "range": 100,
+        "multiplier": 2.4
+      },
+      {
+        "id": "fusion_bolt",
+        "name": "Fusion Bolt",
+        "manaCost": 55,
+        "cooldown": 7.5,
+        "range": 110,
+        "multiplier": 2.3
+      },
+      {
+        "id": "ice_beam",
+        "name": "Ice Beam",
+        "manaCost": 45,
+        "cooldown": 6,
+        "range": 150,
+        "multiplier": 1.8
+      },
+      {
+        "id": "dash",
+        "name": "Dash",
+        "manaCost": 10,
+        "cooldown": 7.5,
+        "range": 75,
+        "multiplier": 0
+      }
+    ]
   }
 ]

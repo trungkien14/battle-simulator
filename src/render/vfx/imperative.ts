@@ -124,10 +124,90 @@ const drawMudaBarrage: CastVfxDrawer = (canvas, p, { ev, age }) => {
   }
 };
 
+/** Đòn đánh thường AoE của Black Kyurem: hình quạt băng ~70° liền khối sắc cạnh từ tay về phía tấn công. */
+const drawKyuremBasicAoe: CastVfxDrawer = (canvas, p, { ev, age, maxAge }) => {
+  const pp = Math.max(0, Math.min(1, age / maxAge));
+  const expand = 1 - Math.pow(1 - Math.min(1, pp * 1.7), 3);
+  const fade = pp < 0.55 ? 1 : Math.max(0, 1 - (pp - 0.55) / 0.45);
+  const maxR = ev.radius ?? 57;
+  const r = maxR * (0.32 + 0.68 * expand);
+  const cx = ev.x1;
+  const cy = ev.y1;
+  const dirAng = Math.atan2(ev.y2 - ev.y1, ev.x2 - ev.x1);
+  const halfFan = (70 * Math.PI) / 180 / 2;
+
+  // Tạo hình quạt băng liền nhau: các đỉnh gai băng nối liên tục qua các khe (không rời rạc)
+  const spikeCount = 7;
+  const tipScales = [0.84, 0.96, 1.03, 1.08, 1.03, 0.96, 0.84];
+  const buildIceFan = (scale: number, valleyFrac: number) => {
+    const pb = Skia.PathBuilder.Make();
+    pb.moveTo(cx, cy);
+    for (let i = 0; i < spikeCount; i++) {
+      const aLeft = dirAng - halfFan + (2 * halfFan * i) / spikeCount;
+      const aMid = dirAng - halfFan + (2 * halfFan * (i + 0.5)) / spikeCount;
+      const aRight = dirAng - halfFan + (2 * halfFan * (i + 1)) / spikeCount;
+      const tipR = r * scale * tipScales[i];
+      const valR = r * scale * valleyFrac;
+      if (i === 0) pb.lineTo(cx + Math.cos(aLeft) * (valR * 0.85), cy + Math.sin(aLeft) * (valR * 0.85));
+      pb.lineTo(cx + Math.cos(aMid) * tipR, cy + Math.sin(aMid) * tipR);
+      const endR = i === spikeCount - 1 ? valR * 0.85 : valR;
+      pb.lineTo(cx + Math.cos(aRight) * endR, cy + Math.sin(aRight) * endR);
+    }
+    pb.close();
+    return pb.build();
+  };
+
+  // Lớp nền băng xanh đậm + viền sắc nét
+  const outerFan = buildIceFan(1.0, 0.72);
+  pen(p, '56, 189, 248', 0.22 * fade, F);
+  canvas.drawPath(outerFan, p);
+  pen(p, '37, 99, 235', 0.78 * fade, F);
+  canvas.drawPath(outerFan, p);
+  pen(p, '30, 58, 138', 0.9 * fade, S, 1.8);
+  canvas.drawPath(outerFan, p);
+
+  // Lớp tinh thể băng giữa sáng hơn (tạo khối 3D liền quạt)
+  const midFan = buildIceFan(0.76, 0.68);
+  pen(p, '56, 189, 248', 0.82 * fade, F);
+  canvas.drawPath(midFan, p);
+
+  // Lớp lõi băng trắng xanh gần tay
+  const innerFan = buildIceFan(0.46, 0.66);
+  pen(p, '186, 230, 253', 0.85 * fade, F);
+  canvas.drawPath(innerFan, p);
+
+  // Các sống tinh thể trắng/cyan chạy dọc từng mũi băng để phân mảng sáng-tối
+  for (let i = 0; i < spikeCount; i++) {
+    const aMid = dirAng - halfFan + (2 * halfFan * (i + 0.5)) / spikeCount;
+    const tipR = r * tipScales[i];
+    pen(p, i % 2 === 0 ? '224, 242, 254' : '125, 211, 252', 0.9 * fade, S, 1.5);
+    canvas.drawLine(
+      cx + Math.cos(aMid) * (r * 0.14),
+      cy + Math.sin(aMid) * (r * 0.14),
+      cx + Math.cos(aMid) * tipR,
+      cy + Math.sin(aMid) * tipR,
+      p,
+    );
+  }
+
+  // Ánh lóe trắng ở đỉnh quạt & vài mảnh băng nhỏ bay ở rìa ngoài
+  pen(p, '255, 255, 255', 0.85 * fade, F);
+  canvas.drawCircle(cx + Math.cos(dirAng) * (r * 0.1), cy + Math.sin(dirAng) * (r * 0.1), 3.2 * (1 - pp * 0.5), p);
+  for (let i = 0; i < 4; i++) {
+    const a = dirAng - halfFan * 0.8 + (1.6 * halfFan * i) / 3;
+    const sr = r * (1.06 + 0.14 * pp);
+    const sx = cx + Math.cos(a) * sr;
+    const sy = cy + Math.sin(a) * sr;
+    pen(p, '186, 230, 253', 0.85 * fade, F);
+    canvas.drawCircle(sx, sy, 1.6 * fade + 0.6, p);
+  }
+};
+
 export const IMPERATIVE_VFX: Record<string, CastVfxDrawer> = {
   muda_hit: drawMudaHit,
   road_roller_muda: drawMudaHit,
   muda_barrage: drawMudaBarrage,
+  kyurem_basic_aoe: drawKyuremBasicAoe,
 };
 
 export const isImperativeVfx = (skillId: string): boolean => skillId in IMPERATIVE_VFX;

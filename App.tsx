@@ -19,6 +19,7 @@ const PORTRAITS: Record<string, any> = {
   rayquaza: require('./assets/units/rayquaza/portrait.png'),
   regigigas: require('./assets/units/regigigas/portrait.png'),
   dio: require('./assets/units/dio/portrait.png'),
+  black_kyurem: require('./assets/units/black_kyurem/portrait.png'),
 };
 /**
  * Căn khung riêng cho chân dung có mặt lệch tâm (ảnh gốc 64x64, không sửa được file): phóng `zoom` lần quanh tâm rồi dời để
@@ -74,6 +75,7 @@ function visibleCastTexts(sim: Sim, camX: number, scale: number, viewW: number) 
   const out: typeof sim.castEvents = [];
   for (let i = sim.castEvents.length - 1; i >= 0 && out.length < FLOAT_TEXT_MAX; i--) {
     const ev = sim.castEvents[i];
+    if (!ev.skillName) continue;
     const age = nowSec - ev.time;
     if (age < 0 || age > FLOAT_TEXT_LIFE) continue;
     const sx = (ev.x1 - camX) * scale;
@@ -159,6 +161,7 @@ export default function App() {
   const [trayOpen, setTrayOpen] = useState(true);
   const [shuffleOpen, setShuffleOpen] = useState(false); // menu chọn bên để xáo trộn
   const [isMuted, setIsMuted] = useState(sound.isMuted);
+  const [randomEvents, setRandomEvents] = useState(sim.randomEventsEnabled); // công tắc sự kiện ngẫu nhiên (thiên thạch, đá tự sinh); giữ nguyên qua Chơi lại/Xóa quân
 
   const rootRef = useRef<any>(null);
   const origin = useRef({ x: 0, y: 0 }); // góc trên-trái của root trên màn hình
@@ -535,16 +538,20 @@ export default function App() {
         <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
           <View pointerEvents="none" style={s.topLeft}>
             <View style={s.pill}>
-              <Text style={s.pillText}>
-                {status} ·{' '}
-                <Text style={{ color: '#7db4ff' }}>
-                  Xanh {sim.count(0)}
-                </Text>
-                {' - '}
-                <Text style={{ color: '#ff8b8b' }}>
-                  Đỏ {sim.count(1)}
-                </Text>
-              </Text>
+              <View
+                style={[
+                  s.phaseDot,
+                  {
+                    backgroundColor:
+                      sim.phase === 'fighting' ? '#22c55e' : sim.phase === 'ended' ? '#f59e0b' : '#38bdf8',
+                  },
+                ]}
+              />
+              <Text style={s.pillText}>{status}</Text>
+              <View style={s.pillDivider} />
+              <Text style={[s.teamCount, { color: '#60a5fa' }]}>Xanh {sim.count(0)}</Text>
+              <Text style={s.teamSep}>·</Text>
+              <Text style={[s.teamCount, { color: '#f87171' }]}>Đỏ {sim.count(1)}</Text>
             </View>
           </View>
 
@@ -552,27 +559,41 @@ export default function App() {
             <Pressable
               onPress={() => setEditorOpen(true)}
               style={({ pressed }) => [
-                s.soundBtn,
-                {
-                  transform: [{ translateY: pressed ? 2 : 0 }],
-                  backgroundColor: 'rgba(59, 130, 246, 0.85)',
-                  marginRight: 8,
-                },
+                s.hudBtn,
+                s.hudBtnBlue,
+                { transform: [{ translateY: pressed ? 1 : 0 }] },
               ]}
             >
-              <Text style={s.soundBtnText}>⚙️ Chỉ số</Text>
+              <Text style={s.hudBtnText}>⚙ Chỉ số</Text>
             </Pressable>
             <Pressable
               onPress={() => setIsMuted(sound.toggleMute())}
               style={({ pressed }) => [
-                s.soundBtn,
-                {
-                  transform: [{ translateY: pressed ? 2 : 0 }],
-                  backgroundColor: isMuted ? 'rgba(30, 41, 59, 0.85)' : 'rgba(16, 185, 129, 0.85)',
-                },
+                s.hudBtn,
+                isMuted ? s.hudBtnMuted : s.hudBtnGreen,
+                { transform: [{ translateY: pressed ? 1 : 0 }] },
               ]}
             >
-              <Text style={s.soundBtnText}>{isMuted ? '🔇 Tắt tiếng' : '🔊 Âm thanh'}</Text>
+              <Text style={s.hudBtnText}>{isMuted ? '🔇 Tắt tiếng' : '🔊 Âm thanh'}</Text>
+            </Pressable>
+          </View>
+
+          {/* Hàng 2 góc phải: công tắc sự kiện ngẫu nhiên. Đặt riêng một hàng (không chung hàng với nút trên) để không đè minimap giữa trên khi màn hình hẹp */}
+          <View pointerEvents="box-none" style={s.topRightRow2}>
+            <Pressable
+              onPress={() => {
+                const next = !sim.randomEventsEnabled;
+                sim.setRandomEvents(next);
+                setRandomEvents(next);
+                redraw();
+              }}
+              style={({ pressed }) => [
+                s.hudBtn,
+                randomEvents ? s.hudBtnAmber : s.hudBtnMuted,
+                { transform: [{ translateY: pressed ? 1 : 0 }] },
+              ]}
+            >
+              <Text style={s.hudBtnText}>{randomEvents ? '☄ Sự kiện: Bật' : '☄ Sự kiện: Tắt'}</Text>
             </Pressable>
           </View>
 
@@ -624,20 +645,30 @@ export default function App() {
 
           {sim.phase === 'ended' && (
             <View pointerEvents="none" style={s.banner}>
-              <Text
+              <View
                 style={[
-                  s.bannerText,
-                  { color: sim.winner === 0 ? '#7db4ff' : sim.winner === 1 ? '#ff8b8b' : '#fff' },
+                  s.bannerBox,
+                  {
+                    borderColor:
+                      sim.winner === 0 ? '#3b82f6' : sim.winner === 1 ? '#ef4444' : '#94a3b8',
+                  },
                 ]}
               >
-                {sim.winner === 0 ? 'XANH THẮNG' : sim.winner === 1 ? 'ĐỎ THẮNG' : 'HÒA'}
-              </Text>
+                <Text
+                  style={[
+                    s.bannerText,
+                    { color: sim.winner === 0 ? '#60a5fa' : sim.winner === 1 ? '#f87171' : '#f8fafc' },
+                  ]}
+                >
+                  {sim.winner === 0 ? 'XANH THẮNG' : sim.winner === 1 ? 'ĐỎ THẮNG' : 'HÒA'}
+                </Text>
+              </View>
             </View>
           )}
 
           <View pointerEvents="box-none" style={s.bottomLeft}>
             {placing && trayOpen && (
-              <View pointerEvents="box-none" style={s.tray}>
+              <View pointerEvents="box-none" style={[s.tray, { maxWidth: Math.max(320, area.w - 40) }]}>
                 {defs.map((d) => (
                   <UnitCard
                     key={d.id}
@@ -652,26 +683,28 @@ export default function App() {
               </View>
             )}
             {placing && shuffleOpen && (
-              <View pointerEvents="box-none" style={{ flexDirection: 'row', gap: 8 }}>
-                <PixelBtn icon="🔀" label="Xanh" color="#3b82f6" dark="#1e3a8a" onPress={() => doShuffle([0])} />
-                <PixelBtn icon="🔀" label="Đỏ" color="#ef4444" dark="#991b1b" onPress={() => doShuffle([1])} />
-                <PixelBtn icon="🔀" label="Cả hai" color="#8b5cf6" dark="#4c1d95" onPress={() => doShuffle([0, 1])} />
+              <View pointerEvents="box-none" style={s.shufflePopover}>
+                <PixelBtn icon="🔀" label="Xanh" color="#1e3a8a" dark="#172554" accent="#60a5fa" compact onPress={() => doShuffle([0])} />
+                <PixelBtn icon="🔀" label="Đỏ" color="#7f1d1d" dark="#450a0a" accent="#f87171" compact onPress={() => doShuffle([1])} />
+                <PixelBtn icon="🔀" label="Cả hai" color="#4c1d95" dark="#2e1065" accent="#c084fc" compact onPress={() => doShuffle([0, 1])} />
               </View>
             )}
             <View pointerEvents="box-none" style={{ flexDirection: 'row', gap: 8 }}>
               <PixelBtn
                 icon="⚔"
                 label="Đặt quân"
-                color={trayOpen ? '#2563eb' : '#3b82f6'}
-                dark="#1e3a8a"
+                color={trayOpen ? '#1d4ed8' : '#1e293b'}
+                dark={trayOpen ? '#1e3a8a' : '#0f172a'}
+                accent={trayOpen ? '#93c5fd' : '#60a5fa'}
                 disabled={!placing}
                 onPress={() => setTrayOpen((o) => !o)}
               />
               <PixelBtn
                 icon="🔀"
                 label="Xáo trộn"
-                color={shuffleOpen ? '#7c3aed' : '#8b5cf6'}
-                dark="#4c1d95"
+                color={shuffleOpen ? '#6d28d9' : '#1e293b'}
+                dark={shuffleOpen ? '#4c1d95' : '#0f172a'}
+                accent={shuffleOpen ? '#ddd6fe' : '#a78bfa'}
                 disabled={!placing}
                 onPress={() => setShuffleOpen((o) => !o)}
               />
@@ -682,8 +715,9 @@ export default function App() {
             <PixelBtn
               icon="▶"
               label="Bắt đầu"
-              color="#22c55e"
-              dark="#14702f"
+              color="#16a34a"
+              dark="#14532d"
+              accent="#86efac"
               disabled={!placing}
               onPress={() => {
                 sim.start();
@@ -696,8 +730,9 @@ export default function App() {
             <PixelBtn
               icon="↺"
               label="Chơi lại"
-              color="#f59e0b"
-              dark="#92560a"
+              color="#1e293b"
+              dark="#0f172a"
+              accent="#fbbf24"
               onPress={() => {
                 sim.restartBattle();
                 resetTension();
@@ -708,8 +743,9 @@ export default function App() {
             <PixelBtn
               icon="🗑"
               label="Xóa quân"
-              color="#ef4444"
-              dark="#991b1b"
+              color="#1e293b"
+              dark="#0f172a"
+              accent="#f87171"
               onPress={() => {
                 sim.clearAll();
                 resetTension();
@@ -742,37 +778,39 @@ export default function App() {
               </Pressable>
             </View>
 
-            {/* Tab chọn nhân vật */}
-            <View style={s.tabRow}>
-              {defs.map((d) => {
-                const active = d.id === selectedDefId;
-                return (
-                  <Pressable
-                    key={d.id}
-                    onPress={() => setSelectedDefId(d.id)}
-                    style={[
-                      s.tabBtn,
-                      active ? s.tabBtnActive : s.tabBtnInactive,
-                    ]}
-                  >
-                    {PORTRAITS[d.id] && (
-                      <Portrait id={d.id} size={28} />
-                    )}
-                    <View>
-                      <Text style={[s.tabName, active && { color: '#60a5fa' }]}>{d.name}</Text>
-                      <Text style={s.tabSub}>
-                        HP {d.stats.maxHp} · ATK {d.stats.physicalAttack} · MATK {d.stats.magicAttack}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
+            {/* Tab chọn nhân vật (cuộn ngang để không tràn khi thêm tướng) */}
+            <View style={s.tabBarWrap}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabRow}>
+                {defs.map((d) => {
+                  const active = d.id === selectedDefId;
+                  return (
+                    <Pressable
+                      key={d.id}
+                      onPress={() => setSelectedDefId(d.id)}
+                      style={[
+                        s.tabBtn,
+                        active ? s.tabBtnActive : s.tabBtnInactive,
+                      ]}
+                    >
+                      {PORTRAITS[d.id] && (
+                        <Portrait id={d.id} size={26} />
+                      )}
+                      <View>
+                        <Text style={[s.tabName, active && { color: '#60a5fa' }]}>{d.name}</Text>
+                        <Text style={s.tabSub}>
+                          HP {d.stats.maxHp} · ATK {d.stats.physicalAttack}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
 
               <Pressable
                 onPress={() => resetDefToDefault(selectedDefId)}
                 style={({ pressed }) => [
                   s.resetDefBtn,
-                  { transform: [{ translateY: pressed ? 2 : 0 }] },
+                  { transform: [{ translateY: pressed ? 1 : 0 }] },
                 ]}
               >
                 <Text style={s.resetDefBtnText}>↺ Đặt lại gốc</Text>
@@ -838,25 +876,29 @@ export default function App() {
 function Minimap({ camRef, viewW }: { camRef: React.MutableRefObject<number>; viewW: number }) {
   useRedraw();
   const cam = camRef.current;
-  const W = 220;
+  const W = 200;
   const k = W / WORLD.w;
   const roadL = (WORLD.wallX - WORLD.wallW / 2) * k;
   return (
-    <View pointerEvents="none" style={s.mini}>
-      <View style={[s.miniSeg, { left: 0, width: roadL, backgroundColor: '#3b82f6' }]} />
-      <View style={[s.miniSeg, { left: roadL, width: WORLD.wallW * k, backgroundColor: '#a98255' }]} />
-      <View style={[s.miniSeg, { left: roadL + WORLD.wallW * k, right: 0, backgroundColor: '#ef4444' }]} />
-      <View style={[s.miniView, { left: cam * k, width: viewW * k }]} />
+    <View pointerEvents="none" style={s.miniWrap}>
+      <View style={[s.mini, { width: W }]}>
+        <View style={[s.miniSeg, { left: 0, width: roadL, backgroundColor: '#3b82f6' }]} />
+        <View style={[s.miniSeg, { left: roadL, width: WORLD.wallW * k, backgroundColor: '#a98255' }]} />
+        <View style={[s.miniSeg, { left: roadL + WORLD.wallW * k, right: 0, backgroundColor: '#ef4444' }]} />
+        <View style={[s.miniView, { left: cam * k, width: viewW * k }]} />
+      </View>
     </View>
   );
 }
 
-/** Nút kiểu pixel: viền dưới dày như "khối nổi", nhấn thì lún xuống. */
+/** Nút điều khiển chiến thuật: nền slate hoặc màu CTA, viền dưới mảnh tạo cảm giác nhấn. */
 function PixelBtn(p: {
   icon: string;
   label: string;
   color: string;
   dark: string;
+  accent?: string;
+  compact?: boolean;
   disabled?: boolean;
   onPress: () => void;
 }) {
@@ -866,17 +908,18 @@ function PixelBtn(p: {
       onPress={p.onPress}
       style={({ pressed }) => [
         s.pxBtn,
+        p.compact && s.pxBtnCompact,
         {
           backgroundColor: p.color,
-          borderColor: p.dark,
-          opacity: p.disabled ? 0.45 : 1,
-          transform: [{ translateY: pressed ? 3 : 0 }],
+          borderColor: p.accent ? `${p.accent}55` : p.dark,
+          borderBottomColor: p.dark,
+          opacity: p.disabled ? 0.4 : 1,
+          transform: [{ translateY: pressed ? 2 : 0 }],
         },
       ]}
     >
-      <View style={s.pxShine} />
-      <Text style={s.pxIcon}>{p.icon}</Text>
-      <Text style={s.pxText}>{p.label}</Text>
+      <Text style={[s.pxIcon, p.compact && { fontSize: 13 }, p.accent ? { color: p.accent } : null]}>{p.icon}</Text>
+      <Text style={[s.pxText, p.compact && { fontSize: 12 }]}>{p.label}</Text>
     </Pressable>
   );
 }
@@ -904,121 +947,183 @@ function UnitCard(p: {
     })
   ).current;
 
-  const box = Math.min(34, p.def.size * 2.2);
+  const box = Math.min(30, p.def.size * 2);
   return (
     <View {...pan.panHandlers} style={[s.card, p.dragging && { transform: [{ scale: 0.94 }], opacity: 0.7 }]}>
+      <View style={[s.cardAccentBar, { backgroundColor: p.def.color }]} />
       <View style={s.cardPreview}>
         {PORTRAITS[p.def.id] ? (
-          <Portrait id={p.def.id} size={34} />
+          <Portrait id={p.def.id} size={34} radius={5} />
         ) : (
-          <View style={{ width: box, height: box, backgroundColor: p.def.color, borderWidth: 2, borderColor: '#10151c' }} />
+          <View style={{ width: box, height: box, backgroundColor: p.def.color, borderWidth: 2, borderColor: '#0f172a' }} />
         )}
       </View>
-      <Text style={s.cardName}>{p.def.name}</Text>
+      <Text style={s.cardName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+        {p.def.name}
+      </Text>
       <Text style={s.cardStat} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-        HP {p.def.stats.maxHp} · ATK {p.def.stats.physicalAttack}
+        {p.def.stats.maxHp} HP · {p.def.stats.physicalAttack} ATK
       </Text>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#14181c' },
+  root: { flex: 1, backgroundColor: '#0b1120' },
 
-  topLeft: { position: 'absolute', top: 12, left: 20 },
-  topRight: { position: 'absolute', top: 12, right: 20, flexDirection: 'row', alignItems: 'center' },
-  soundBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#3a4658',
-  },
-  soundBtnText: { color: '#fff', fontWeight: '800', fontSize: 12 },
-  pill: {
-    backgroundColor: 'rgba(12,16,22,0.78)',
-    borderWidth: 2,
-    borderColor: '#3a4658',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  pillText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-
-  mini: {
-    position: 'absolute',
-    top: 16,
-    left: '50%',
-    marginLeft: -110,
-    width: 220,
-    height: 8,
-    backgroundColor: '#000',
+  topLeft: { position: 'absolute', top: 10, left: 16 },
+  topRight: { position: 'absolute', top: 10, right: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  topRightRow2: { position: 'absolute', top: 48, right: 16, flexDirection: 'row', alignItems: 'center' },
+  hudBtn: {
+    height: 32,
+    paddingHorizontal: 11,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#000',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  miniSeg: { position: 'absolute', top: 0, bottom: 0 },
-  miniView: { position: 'absolute', top: -3, bottom: -3, borderWidth: 2, borderColor: '#fff', borderRadius: 2 },
-
-  banner: { position: 'absolute', top: '38%', left: 0, right: 0, alignItems: 'center' },
-  bannerText: {
-    fontSize: 44,
-    fontWeight: '900',
-    letterSpacing: 2,
-    textShadowColor: '#000',
-    textShadowOffset: { width: 0, height: 4 },
-    textShadowRadius: 0,
+  hudBtnBlue: {
+    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    borderColor: 'rgba(96, 165, 250, 0.45)',
   },
+  hudBtnGreen: {
+    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    borderColor: 'rgba(52, 211, 153, 0.45)',
+  },
+  hudBtnMuted: {
+    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    borderColor: 'rgba(148, 163, 184, 0.3)',
+  },
+  hudBtnAmber: {
+    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    borderColor: 'rgba(251, 191, 36, 0.5)',
+  },
+  hudBtnText: { color: '#f1f5f9', fontWeight: '700', fontSize: 12 },
 
-  // Khay thẻ nằm ngay TRÊN nút Đặt quân (cột dọc) để không đụng nhóm nút Bắt đầu/Chơi lại/Xóa quân ở góc phải; thêm nhân vật sẽ tự xuống hàng (wrap)
-  bottomLeft: { position: 'absolute', left: 20, bottom: 14, flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
-  tray: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 8, maxWidth: 620 },
-  bottomRight: { position: 'absolute', right: 20, bottom: 14, flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
-
-  pxBtn: {
+  pill: {
+    height: 32,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    borderWidth: 3,
-    borderBottomWidth: 6,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    overflow: 'hidden',
+    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    borderWidth: 1,
+    borderColor: 'rgba(148, 163, 184, 0.28)',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    gap: 6,
   },
-  pxShine: { position: 'absolute', top: 0, left: 6, right: 6, height: 4, backgroundColor: 'rgba(255,255,255,0.35)' },
-  pxIcon: { color: '#fff', fontSize: 18, fontWeight: '900' },
-  pxText: {
-    color: '#fff',
-    fontSize: 15,
+  phaseDot: { width: 7, height: 7, borderRadius: 4 },
+  pillText: { color: '#e2e8f0', fontWeight: '700', fontSize: 12 },
+  pillDivider: { width: 1, height: 12, backgroundColor: 'rgba(148, 163, 184, 0.28)', marginHorizontal: 2 },
+  teamCount: { fontWeight: '800', fontSize: 12 },
+  teamSep: { color: '#64748b', fontWeight: '700', fontSize: 12 },
+
+  miniWrap: {
+    position: 'absolute',
+    top: 10,
+    left: '50%',
+    marginLeft: -106,
+    padding: 5,
+    borderRadius: 8,
+    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    borderWidth: 1,
+    borderColor: 'rgba(148, 163, 184, 0.28)',
+  },
+  mini: {
+    height: 8,
+    backgroundColor: '#020617',
+    borderRadius: 3,
+    overflow: 'visible',
+  },
+  miniSeg: { position: 'absolute', top: 0, bottom: 0, opacity: 0.9 },
+  miniView: { position: 'absolute', top: -2, bottom: -2, borderWidth: 1.5, borderColor: '#f8fafc', borderRadius: 2 },
+
+  banner: { position: 'absolute', top: '36%', left: 0, right: 0, alignItems: 'center' },
+  bannerBox: {
+    backgroundColor: 'rgba(15, 23, 42, 0.9)',
+    borderWidth: 2,
+    borderRadius: 14,
+    paddingHorizontal: 28,
+    paddingVertical: 10,
+  },
+  bannerText: {
+    fontSize: 38,
     fontWeight: '900',
-    textShadowColor: 'rgba(0,0,0,0.45)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 0,
+    letterSpacing: 3,
+    textShadowColor: 'rgba(0,0,0,0.8)',
+    textShadowOffset: { width: 0, height: 3 },
+    textShadowRadius: 4,
+  },
+
+  // Khay thẻ nằm trên thanh nút; maxWidth tính động theo area.w để 7+ tướng nằm gọn 1 hàng
+  bottomLeft: { position: 'absolute', left: 16, bottom: 12, flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
+  tray: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 6 },
+  shufflePopover: {
+    flexDirection: 'row',
+    gap: 6,
+    backgroundColor: 'rgba(15, 23, 42, 0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(148, 163, 184, 0.28)',
+    borderRadius: 10,
+    padding: 5,
+  },
+  bottomRight: { position: 'absolute', right: 16, bottom: 12, flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+
+  pxBtn: {
+    height: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderBottomWidth: 3,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+  },
+  pxBtnCompact: {
+    height: 30,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+  },
+  pxIcon: { color: '#f8fafc', fontSize: 15, fontWeight: '800' },
+  pxText: {
+    color: '#f8fafc',
+    fontSize: 13,
+    fontWeight: '800',
   },
 
   card: {
-    width: 84,
+    width: 76,
     alignItems: 'center',
-    backgroundColor: 'rgba(20,28,40,0.92)',
-    borderWidth: 2,
-    borderBottomWidth: 5,
-    borderColor: '#4b5a70',
-    borderRadius: 10,
-    paddingVertical: 6,
+    backgroundColor: 'rgba(15, 23, 42, 0.92)',
+    borderWidth: 1,
+    borderBottomWidth: 3,
+    borderColor: 'rgba(148, 163, 184, 0.3)',
+    borderBottomColor: '#020617',
+    borderRadius: 8,
+    paddingTop: 6,
+    paddingBottom: 5,
     paddingHorizontal: 4,
+    overflow: 'hidden',
+  },
+  cardAccentBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
   },
   cardPreview: {
-    width: 48,
-    height: 44,
-    backgroundColor: '#4f9a2e',
-    borderWidth: 2,
-    borderColor: '#2f6a1a',
+    width: 42,
+    height: 40,
+    backgroundColor: 'rgba(30, 41, 59, 0.9)',
+    borderWidth: 1,
+    borderColor: 'rgba(148, 163, 184, 0.25)',
     borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 2,
   },
-  cardName: { color: '#fff', fontWeight: '800', fontSize: 13, marginTop: 4 },
-  cardStat: { color: '#9fb0c4', fontSize: 9, marginTop: 1 },
+  cardName: { color: '#f8fafc', fontWeight: '800', fontSize: 11.5, marginTop: 4 },
+  cardStat: { color: '#94a3b8', fontSize: 9, fontWeight: '600', marginTop: 1 },
   costTag: {
     position: 'absolute',
     top: 4,
@@ -1085,11 +1190,17 @@ const s = StyleSheet.create({
     fontWeight: '900',
     fontSize: 12,
   },
-  tabRow: {
+  tabBarWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     marginVertical: 8,
+  },
+  tabRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingRight: 4,
   },
   tabBtn: {
     flexDirection: 'row',

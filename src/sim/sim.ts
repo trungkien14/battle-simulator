@@ -1,8 +1,9 @@
 import { ARENA_MAX_Y, ARENA_MIN_Y, clamp, clampX, clampY, edgeInward } from './arena';
 import { ASSASSIN_SCAN_RANGE, assassinApproachDir, isAssassin, isolationFactor } from './assassin';
 import { applyClassBuffs } from './classBuffs';
-import { allySpreadPush, assassinHoldDistance, assassinRetreatDistance, dangerAvoidDir, dangerSpreadFactor, entersDangerZone, entersMeteorZone, assassinStrikeSignal, backlineHoldDistance, backlineRetreatDistance, backlineRetreatSteer, DIVE_SCAN_RANGE, diveActive, diveTargetFactor, fighterAssassinPlan, fighterAssassinTargetFactor, isFighterAssassin, isPillarCaster, meteorSpreadFactor, PEEL_HOLD_SEC, peelRetreatDir, peelTarget, RETREAT_CHASE_MAX_SEC, RETREAT_LOCKOUT_SEC, RETREAT_MAX_SEC, RETREAT_REST_SEC, retreatChased, retreatDir, retreatSettled, retreatShouldContinue, retreatShouldStart, SPREAD_STEP_FRAC, targetClassFactor } from './tactics';
+import { allySpreadPush, assassinHoldDistance, assassinRetreatDistance, dangerAvoidDir, dangerSpreadFactor, entersDangerZone, entersMeteorZone, assassinStrikeSignal, backlineHoldDistance, backlineRetreatDistance, backlineRetreatSteer, blitzkriegTargetFactor, DIVE_SCAN_RANGE, diveActive, diveTargetFactor, fighterAssassinPlan, fighterAssassinTargetFactor, isFighterAssassin, isPillarCaster, meteorSpreadFactor, NO_PLAN, PEEL_HOLD_SEC, peelRetreatDir, peelTarget, PINCER_FLANK_MAX_MULT, pincerFlankSide, pincerWings, RETREAT_CHASE_MAX_SEC, RETREAT_LOCKOUT_SEC, RETREAT_MAX_SEC, RETREAT_REST_SEC, retreatChased, retreatDir, retreatSettled, retreatShouldContinue, retreatShouldStart, selectTeamPlan, SPREAD_STEP_FRAC, targetClassFactor } from './tactics';
 import { performBasicAttack } from './basicAttack';
+import type { TeamPlan, WingCount } from './tactics';
 import { applyDebuff, isImmune, mitigate } from './combat';
 import { endDioMuda, updateDioMuda } from './dioMuda';
 import {
@@ -15,16 +16,18 @@ import {
   METEOR_INTERVAL_MIN_SCALE,
   METEOR_INTERVAL_VAR,
   METEOR_RAMP_SECONDS,
+  METEOR_CROWD_SIDE_BONUS,
+  METEOR_CROWD_SIDE_MAX_PROB,
   METEOR_LEAD_BIAS,
-  METEOR_MIN_HP,
   METEOR_RADIUS,
+  METEOR_START_SEC,
   METEOR_STUN_DURATION,
   METEOR_WARN_DURATION,
   OBSTACLE_MAX,
   OBSTACLE_SIZE_MULT,
 } from './constants';
 import { mulberry32 } from './rng';
-import { tryRebirth, updatePassive } from './passives';
+import { computeAuraSlow, tryRebirth, updatePassive } from './passives';
 import { CROWD_RADIUS, OUTER_GUARD_FRAC, pillarShouldKite, RANGED_HOLD_FRAC, rangedMove } from './rangedOrbit';
 import { castReadySkills, resolveChargedSkill, updateDash, updateMegaEvolution, updateRoadRollerCharge } from './skills';
 import type { SkillHost } from './skills';
@@ -44,8 +47,10 @@ const MAX_RING = Math.max(COLS, ROWS);
 /** Chu kỳ (giây) mỗi quân được phép chọn lại mục tiêu. Giữa hai lần chỉ đổi khi mục tiêu chết. */
 const RETARGET_INTERVAL = 2.5;
 
-/** Tướng cận chiến: attackRange < ngưỡng này (Regigigas 14, Dio 36). Không orbit/kiting mà ép sát mục tiêu tới "chạm thân". Tướng tầm gần kế tiếp là Rayquaza 60 nên ngưỡng 40 không ảnh hưởng ai khác. */
-const MELEE_MAX_RANGE = 40;
+/** Tướng cận chiến: attackRange < ngưỡng này (Regigigas 14, Dio 36). Không orbit/kiting mà ép sát mục tiêu tới "chạm thân". Tướng tầm gần kế tiếp là Rayquaza 60 nên ngưỡng 55 không ảnh hưởng ai khác; đặt ngưỡng <= tầm của một tướng = tướng đó chuyển sang orbit/kiting. */
+const MELEE_MAX_RANGE = 55;
+/** Tướng LUÔN đi kiểu cận chiến dù attackRange >= MELEE_MAX_RANGE (Black Kyurem 70, lớn hơn Rayquaza 60/Charizard 65 nên không thể nâng ngưỡng mà không kéo hai tướng kia theo). Thêm defId vào đây thay vì nâng ngưỡng. */
+const MELEE_WALKER_DEFS: ReadonlySet<string> = new Set(['black_kyurem']);
 /** Khe hở (px, tâm-tâm) cộng thêm vào tổng nửa kích thước khi cận chiến áp sát. Nhỏ hơn tầm đánh nên luôn đánh được, lớn hơn ngưỡng tách va chạm (0.95) nên không bị đẩy ra. */
 const MELEE_CONTACT_PAD = 4;
 
@@ -74,11 +79,11 @@ function meteorIntervalScale(nowSec: number): number {
 }
 
 /**
- * Tỉ lệ maxHp mà thiên thạch gây theo thời gian trận: METEOR_DAMAGE_FRAC (20%) lúc đầu, tăng tuyến tính tới METEOR_DAMAGE_FRAC_MAX (45%) sau METEOR_RAMP_SECONDS giây, rồi giữ nguyên. Trần METEOR_DAMAGE KHÔNG đổi theo thời gian.
+ * Tỉ lệ maxHp mà thiên thạch gây theo thời gian trận (gốc = METEOR_START_SEC, lúc viên đầu tiên rơi): METEOR_DAMAGE_FRAC (20%) lúc đầu, tăng tuyến tính tới METEOR_DAMAGE_FRAC_MAX (40%) sau METEOR_RAMP_SECONDS giây, rồi giữ nguyên. Trần METEOR_DAMAGE KHÔNG đổi theo thời gian.
  * Cùng đường tăng với meteorIntervalScale (dày + nặng dần về cuối trận). Thuần hàm của nowSec (không rng) nên replay vẫn tất định.
  */
 function meteorDamageFrac(nowSec: number): number {
-  const t = clamp(nowSec / METEOR_RAMP_SECONDS, 0, 1);
+  const t = clamp((nowSec - METEOR_START_SEC) / METEOR_RAMP_SECONDS, 0, 1);
   return METEOR_DAMAGE_FRAC + (METEOR_DAMAGE_FRAC_MAX - METEOR_DAMAGE_FRAC) * t;
 }
 
@@ -95,9 +100,11 @@ export class Sim implements SkillHost {
   castEvents: SkillCastEvent[] = [];
   obstacles: Obstacle[] = [];
   meteors: MeteorEvent[] = [];
+  /** Công tắc của người chơi: false = KHÔNG sinh thêm sự kiện ngẫu nhiên của môi trường (thiên thạch + đá tự sinh). Là cài đặt, không phải trạng thái trận nên start()/restartBattle()/clearAll() KHÔNG reset. Đổi qua `setRandomEvents`. */
+  randomEventsEnabled = true;
   private nextObstacleAt = 2;
   private nextObstacleId = 1;
-  private nextMeteorAt = 6.0;
+  private nextMeteorAt = METEOR_START_SEC; // viên đầu tiên rơi từ giây METEOR_START_SEC (23)
   private nextMeteorId = 1;
   deathEvents: DeathEvent[] = [];
   maxBudget = 500;
@@ -111,6 +118,10 @@ export class Sim implements SkillHost {
   private nextId = 1;
   /** Tín hiệu "sát thủ được lao vào" theo đội (chốt true một lần trong trận, xem tactics.ts assassinStrikeSignal). Reset ở start(). */
   private assassinStrike: [boolean, boolean] = [false, false];
+  /** Kế hoạch tấn công theo ĐỘI (bộ chọn một kế hoạch/đội, xem tactics.ts `selectTeamPlan`). Tính lại đầu `step()` mỗi PLAN_EVAL_INTERVAL, khóa PLAN_LOCK_DURATION; reset ở `start()`. */
+  private teamPlans: [TeamPlan, TeamPlan] = [NO_PLAN, NO_PLAN];
+  /** Số đồng đội mỗi cánh trên/dưới của đội, chỉ có khi kế hoạch đội là 'pincer' (tính lại đầu mỗi `step()`, xem tactics.ts `pincerWings`); null = bọc sườn theo luật chẵn/lẻ id cũ. */
+  private pincerWingCounts: [WingCount | null, WingCount | null] = [null, null];
   private byId = new Map<number, Unit>(); // tra nhanh unit theo id (dùng giữ mục tiêu)
   private roadToggle: Team = 0; // luân phiên đội khi tâm màn hình nằm trên dải đường giữa
   private rng: () => number;
@@ -136,6 +147,12 @@ export class Sim implements SkillHost {
   /** Số ngẫu nhiên [0,1) từ RNG có seed (mọi nhiễu của chiêu phải đi qua đây để replay tất định). */
   random(): number {
     return this.rng();
+  }
+
+  /** Bật/tắt sự kiện ngẫu nhiên (thiên thạch + đá tự sinh). Tắt thì hủy ngay thiên thạch còn đang cảnh báo (chưa chạm đất); vụ nổ đang diễn ra và đá đã có tự hết hạn. Đá do chiêu Rock Slide không thuộc nhóm này. */
+  setRandomEvents(on: boolean) {
+    this.randomEventsEnabled = on;
+    if (!on) this.meteors = this.meteors.filter((m) => m.landed);
   }
 
   /** Số chướng ngại vật hiện có (chiêu tạo đá kiểm tra trần OBSTACLE_MAX). */
@@ -341,7 +358,7 @@ export class Sim implements SkillHost {
     }
     if (u.retreatUntil !== undefined) {
       if (retreatShouldContinue(u)) {
-        const d = retreatDir(u, this.units);
+        const d = retreatDir(u, this.units, this.obstacles, nowSec);
         // Hết RETREAT_MAX_SEC mà vẫn bị địch đuổi sát thì rút tiếp, nhưng tổng một lần rút <= RETREAT_CHASE_MAX_SEC (không chạy vòng vô tận)
         const chased = retreatChased(u, this.units) && nowSec < (u.retreatStartAt ?? u.retreatUntil) + RETREAT_CHASE_MAX_SEC;
         if ((nowSec < u.retreatUntil || chased) && d) return d;
@@ -355,7 +372,7 @@ export class Sim implements SkillHost {
       return null;
     }
     if (retreatShouldStart(u, nowSec, this.units) && !isImmune(u, nowSec)) {
-      const d = retreatDir(u, this.units);
+      const d = retreatDir(u, this.units, this.obstacles, nowSec);
       if (d) {
         u.retreatUntil = nowSec + RETREAT_MAX_SEC;
         u.retreatStartAt = nowSec;
@@ -377,10 +394,12 @@ export class Sim implements SkillHost {
     if (this.count(0) === 0 || this.count(1) === 0) return;
     this.phase = 'fighting';
     this.assassinStrike = [false, false];
+    this.teamPlans = [NO_PLAN, NO_PLAN];
+    this.pincerWingCounts = [null, null];
     this.obstacles = [];
     this.meteors = [];
     this.nextObstacleAt = 2;
-    this.nextMeteorAt = 6.0 + this.rng() * 3.0;
+    this.nextMeteorAt = METEOR_START_SEC;
     this.wallActive = false;
   }
 
@@ -391,7 +410,7 @@ export class Sim implements SkillHost {
   restartBattle() {
     this.obstacles = [];
     this.meteors = [];
-    this.nextMeteorAt = 6.0 + this.rng() * 3.0;
+    this.nextMeteorAt = METEOR_START_SEC;
     this.units = [...this.roster]; // đưa quân đã chết trong trận trở lại sân (step() đã lọc chúng khỏi units)
     for (const u of this.units) {
       u.x = u.spawnX;
@@ -427,6 +446,8 @@ export class Sim implements SkillHost {
       u.retreatUntil = undefined;
       u.retreatRestUntil = undefined;
       u.retreatReadyAt = undefined;
+      u.auraSlow = undefined;
+      u.kyuremDrRemaining = undefined;
       if (u.baseStats) {
         u.stats = { ...u.baseStats };
       }
@@ -499,7 +520,7 @@ export class Sim implements SkillHost {
     if (this.phase !== 'fighting') return;
     this.tick++;
     const nowSec = this.tick * dt;
-    this.castEvents = this.castEvents.filter((e) => nowSec - e.time < (e.skillId === 'dragon_ascent' ? 1.5 : 0.95) || (e.danger !== undefined && nowSec < e.danger.untilSec)); // sự kiện có vùng danger còn hiệu lực (vd Road Roller 4.6s) không bị dọn sớm; renderer vẫn lọc theo castMaxAge nên VFX không lặp // dragon_ascent: 0.85s bay lên + lao xuống, 0.55s nổ
+    this.castEvents = this.castEvents.filter((e) => nowSec - e.time < (e.skillId === 'dragon_ascent' ? 1.5 : e.skillId === 'freeze_shock' ? 1.7 : 0.95) || (e.danger !== undefined && nowSec < e.danger.untilSec)); // sự kiện có vùng danger còn hiệu lực (vd Road Roller 4.6s) không bị dọn sớm; renderer vẫn lọc theo castMaxAge nên VFX không lặp // dragon_ascent: 0.85s bay lên + lao xuống, 0.55s nổ; freeze_shock: 0.95s + 0.65s nổ
     this.deathEvents = this.deathEvents.filter((e) => nowSec - e.time < 0.8);
     this.rebuildGrids();
     this.byId.clear();
@@ -510,18 +531,24 @@ export class Sim implements SkillHost {
       if (!this.assassinStrike[tm] && assassinStrikeSignal(tm, this.units, this.castEvents, nowSec, (id) => this.byId.get(id))) {
         this.assassinStrike[tm] = true;
       }
+      this.teamPlans[tm] = selectTeamPlan(tm, this.units, this.teamPlans[tm], nowSec); // kế hoạch đội (BLITZKRIEG hoặc PINCER, chỉ một): chỉ tính lại mỗi PLAN_EVAL_INTERVAL và khóa PLAN_LOCK_DURATION, chưa tới nhịp thì trả lại đối tượng cũ
+      this.pincerWingCounts[tm] = this.teamPlans[tm].kind === 'pincer' ? pincerWings(tm, this.units) : null; // gọng kìm: đếm đồng đội mỗi cánh MỖI tick (trạng thái hiện tại, không rng)
     }
 
     // Chướng ngại vật: dọn cái hết hạn, đến hẹn thì sinh thêm (ưu tiên nơi đông quân)
     this.obstacles = this.obstacles.filter((o) => nowSec < o.expireAt);
-    if (nowSec >= this.nextObstacleAt) {
+    if (!this.randomEventsEnabled) {
+      this.nextObstacleAt = nowSec + OBSTACLE_INTERVAL_MIN; // đang tắt: dời lịch (không dùng rng) để bật lại không sinh dồn ngay
+    } else if (nowSec >= this.nextObstacleAt) {
       this.spawnObstacle(nowSec);
       this.nextObstacleAt = nowSec + OBSTACLE_INTERVAL_MIN + this.rng() * OBSTACLE_INTERVAL_VAR;
     }
 
     // Sự kiện thiên thạch ngẫu nhiên rơi từ trên trời
     this.meteors = this.meteors.filter((m) => nowSec < m.expireAt);
-    if (nowSec >= this.nextMeteorAt) {
+    if (!this.randomEventsEnabled) {
+      this.nextMeteorAt = Math.max(this.nextMeteorAt, nowSec + METEOR_INTERVAL_MIN); // đang tắt: luôn cách >= 6s nên `meteorSpreadFactor` (giãn đội trước 1.5s) không kích hoạt vô ích; không dùng rng
+    } else if (nowSec >= this.nextMeteorAt) {
       this.spawnMeteor(nowSec);
       if (nowSec >= METEOR_DOUBLE_AFTER_SEC) this.spawnMeteor(nowSec); // sau 2 phút: 2 viên cùng một tick (spawnMeteor tự tránh đẻ trùng viên vừa sinh)
       this.nextMeteorAt = nowSec + (METEOR_INTERVAL_MIN + this.rng() * METEOR_INTERVAL_VAR) * meteorIntervalScale(nowSec);
@@ -581,15 +608,19 @@ export class Sim implements SkillHost {
         }
       }
       u.cd = Math.max(0, u.cd - dt);
+      if (u.kyuremDrRemaining !== undefined) {
+        u.kyuremDrRemaining = u.kyuremDrRemaining > dt ? u.kyuremDrRemaining - dt : undefined;
+      }
       if (u.skillCds) {
         for (const k in u.skillCds) {
           u.skillCds[k] = Math.max(0, u.skillCds[k] - dt);
         }
       }
 
-      // Cập nhật hiệu ứng trạng thái (choáng / làm chậm)
+      // Cập nhật hiệu ứng trạng thái (choáng / làm chậm) + aura làm chậm (Black Kyurem)
       let isStunned = false;
-      let speedMult = 1.0;
+      u.auraSlow = computeAuraSlow(u, this.units);
+      let speedMult = 1.0 - u.auraSlow;
       if (u.effects && u.effects.length > 0) {
         for (const ef of u.effects) {
           ef.duration -= dt;
@@ -664,7 +695,7 @@ export class Sim implements SkillHost {
       const dy = t.y - u.y;
       const dist = Math.hypot(dx, dy) || 0.0001;
       const reach = u.stats.attackRange + (u.size + t.size) / 2;
-      const isMelee = u.stats.attackRange < MELEE_MAX_RANGE;
+      const isMelee = u.stats.attackRange < MELEE_MAX_RANGE || MELEE_WALKER_DEFS.has(u.defId);
       const contact = (u.size + t.size) / 2 + MELEE_CONTACT_PAD; // khoảng cách tâm-tâm khi cận chiến áp sát
       // Rút lui hồi phục (tactics.ts): máu thấp thì lùi về đồng đội/xa địch, vẫn đánh thường nếu mục tiêu còn trong tầm. (Recover tự tung ở castReadySkills phía trên khi máu < 50% và đủ mana.)
       const rdir = this.updateRetreat(u, nowSec);
@@ -786,21 +817,24 @@ export class Sim implements SkillHost {
         }
 
         // Flanking: Bọc sườn mở rộng tự nhiên (độ lệch đến 75px), giúp đội hình dàn trải đều, không co cụm ở giữa
-        const shouldFlank = u.id % 2 === 1;
+        // Gọng kìm (kế hoạch đội 'pincer', tactics.ts): mọi quân đang tiến đều bọc sườn, chọn cánh (trên/dưới tâm địch) ÍT đồng đội hơn thay vì chẵn/lẻ id; cùng số hạng bọc sườn, trần PINCER_FLANK_MAX_MULT
+        const pincerWing = this.pincerWingCounts[u.team];
+        const shouldFlank = pincerWing !== null || u.id % 2 === 1;
         let flX = 0;
         let flY = 0;
         if (shouldFlank) {
-          let flankSide = u.y < t.y ? -1 : 1;
+          let flankSide: number = pincerWing ? pincerFlankSide(u, pincerWing) : u.y < t.y ? -1 : 1; // gọng kìm: flankSide = chiều DỌC mong muốn (-1 lên, +1 xuống)
           if ((u.y <= ARENA_MIN_Y + 16 && flankSide < 0) || (u.y >= ARENA_MAX_Y - 16 && flankSide > 0)) {
             flankSide = -flankSide; // Tránh cọ vào mép map trên/dưới
           }
           const pdx = -dy / dist;
           const pdy = dx / dist;
+          const orient = pincerWing && pdy < 0 ? -1 : 1; // gọng kìm: lật vector vuông góc để thành phần y cùng dấu với cánh đã chọn (luật cũ giữ nguyên)
           const currentOffset = Math.abs(u.y - t.y);
           const flankSpreadFactor = Math.max(0, 1 - currentOffset / 75);
-          const flankWeight = Math.min(0.45, (dist - reach) / (reach * 2)) * flankSpreadFactor;
-          flX = pdx * flankSide * flankWeight;
-          flY = pdy * flankSide * flankWeight;
+          const flankWeight = Math.min(pincerWing ? PINCER_FLANK_MAX_MULT : 0.45, (dist - reach) / (reach * 2)) * flankSpreadFactor;
+          flX = pdx * flankSide * orient * flankWeight;
+          flY = pdy * flankSide * orient * flankWeight;
         }
 
         const moveX0 = (dx / dist) * 0.75 + flX * 0.55 + spX * 0.55;
@@ -957,7 +991,7 @@ export class Sim implements SkillHost {
       const d = Math.hypot(e.x - u.x, e.y - u.y);
       if (d > limit) continue;
       const hpFrac = e.maxHp > 0 ? Math.max(0, e.hp) / e.maxHp : 1;
-      const score = d * (0.5 + 0.5 * hpFrac) * (assassin && !fighterAssassin ? isolationFactor(this.units, e) : 1) * targetClassFactor(u, e, this.units, lookup) * (faPlan ? fighterAssassinTargetFactor(faPlan, e) : 1) * (dive ? diveTargetFactor(e) : 1) * (0.85 + this.rng() * 0.3);
+      const score = d * (0.5 + 0.5 * hpFrac) * (assassin && !fighterAssassin ? isolationFactor(this.units, e) : 1) * targetClassFactor(u, e, this.units, lookup) * (faPlan ? fighterAssassinTargetFactor(faPlan, e) : 1) * (dive ? diveTargetFactor(e) : 1) * blitzkriegTargetFactor(u, e, this.teamPlans[u.team]) * (0.85 + this.rng() * 0.3);
       if (score < bestScore) {
         bestScore = score;
         best = e;
@@ -1035,7 +1069,32 @@ export class Sim implements SkillHost {
         else hp1 += u.hp;
       }
       const leadTeam: Team | -1 = hp0 > hp1 ? 0 : hp1 > hp0 ? 1 : -1;
-      const weightOf = (u: Unit) => (u.team === leadTeam ? 1 + METEOR_LEAD_BIAS : 1);
+      const baseW = (u: Unit) => (u.team === leadTeam ? 1 + METEOR_LEAD_BIAS : 1);
+      // Bên ĐÔNG hơn (nhiều quân sống hơn) được cộng thêm METEOR_CROWD_SIDE_BONUS (7 điểm %) xác suất bị chọn, trần METEOR_CROWD_SIDE_MAX_PROB. Làm bằng cách nhân trọng số cả hai bên với hệ số kBig/kSmall nên vẫn đúng 1 lần gọi rng.
+      let w0 = 0;
+      let w1 = 0;
+      let n0 = 0;
+      let n1 = 0;
+      for (const u of alive) {
+        if (u.team === 0) {
+          w0 += baseW(u);
+          n0++;
+        } else {
+          w1 += baseW(u);
+          n1++;
+        }
+      }
+      let bigTeam: Team | -1 = -1;
+      let kBig = 1;
+      let kSmall = 1;
+      if (n0 !== n1 && n0 > 0 && n1 > 0) {
+        bigTeam = n0 > n1 ? 0 : 1;
+        const pBig = (bigTeam === 0 ? w0 : w1) / (w0 + w1);
+        const pNew = Math.max(pBig, Math.min(pBig + METEOR_CROWD_SIDE_BONUS, METEOR_CROWD_SIDE_MAX_PROB));
+        kBig = pNew / pBig;
+        kSmall = (1 - pNew) / (1 - pBig);
+      }
+      const weightOf = (u: Unit) => baseW(u) * (u.team === bigTeam ? kBig : kSmall);
       let totalW = 0;
       for (const u of alive) totalW += weightOf(u);
       let pick = this.rng() * totalW;
@@ -1128,16 +1187,10 @@ export class Sim implements SkillHost {
         applyDebuff(u, 'stun', METEOR_STUN_DURATION);
         u.hurtUntil = nowSec + 0.35;
 
-        const raw = Math.max(1, Math.min(METEOR_DAMAGE, Math.round(u.maxHp * meteorDamageFrac(nowSec)))); // 20% maxHp đầu trận -> 45% sau 60s, trần cố định 200
-        // Luôn qua mitigate (Mega miễn, Multiscale, Road Roller...). Quân máu >= METEOR_MIN_HP: KHẸP để máu không xuống dưới METEOR_MIN_HP (không chết).
-        // Quân máu < METEOR_MIN_HP: nhận đủ sát thương đã giảm, hết máu thì chết (qua killUnit nên Resurrect của Ho-oh vẫn kích hoạt); giảm đủ nhiều thì sống sót.
-        const dmg = mitigate(u, raw);
-        if (u.hp < METEOR_MIN_HP) {
-          u.hp -= dmg;
-          if (u.hp <= 0) this.killUnit(u, nowSec);
-        } else {
-          u.hp -= Math.min(dmg, Math.max(0, u.hp - METEOR_MIN_HP));
-        }
+        const raw = Math.max(1, Math.min(METEOR_DAMAGE, Math.round(u.maxHp * meteorDamageFrac(nowSec)))); // 20% maxHp đầu trận -> 40% sau 60s, trần cố định 200
+        // Luôn qua mitigate (Mega miễn, Multiscale, Road Roller...). Thiên thạch KẾT LIỄU được mọi quân: hết máu thì chết qua killUnit (Resurrect của Ho-oh vẫn kích hoạt).
+        u.hp -= mitigate(u, raw);
+        if (u.hp <= 0) this.killUnit(u, nowSec);
       }
     }
   }

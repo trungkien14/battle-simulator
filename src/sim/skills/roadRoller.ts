@@ -2,6 +2,7 @@ import { clampX, clampY } from '../arena';
 import { applyDebuff, blockedByProtect, mitigate } from '../combat';
 import { PROTECT_SKILL_COST } from '../constants';
 import { boostOutgoing } from '../passives';
+import { chainCcFactor } from '../tactics';
 import type { ChargingSkill, SkillDef, Unit } from '../types';
 import { spendSkillCost } from './skillTypes';
 import { freezeEnemiesInDome, TIME_STOP_FREEZE_SEC } from './timeStop';
@@ -24,8 +25,21 @@ export const roadRoller: SkillModule = {
   id: 'road_roller',
 
   tryCast(host: SkillHost, caster: Unit, sk: SkillDef, nowSec: number): boolean {
-    const enemy = host.nearestEnemy(caster);
-    if (!enemy) return false;
+    const nearest = host.nearestEnemy(caster);
+    if (!nearest) return false;
+    // Khống chế dây chuyền (tactics.ts chainCcFactor): trong tầm `sk.range`, chấm = khoảng cách x hệ số ưu tiên kẻ đang bị nhắm; hòa/không ai bị nhắm thì giữ địch gần nhất như cũ
+    let enemy: Unit = nearest;
+    let bestScore = Math.hypot(nearest.x - caster.x, nearest.y - caster.y) * chainCcFactor(caster, nearest, host.units);
+    for (const e of host.units) {
+      if (!e.alive || e.team === caster.team || e === nearest) continue;
+      const d = Math.hypot(e.x - caster.x, e.y - caster.y);
+      if (d > sk.range) continue;
+      const score = d * chainCcFactor(caster, e, host.units);
+      if (score < bestScore) {
+        bestScore = score;
+        enemy = e;
+      }
+    }
 
     const dx = enemy.x - caster.x;
     const dy = enemy.y - caster.y;

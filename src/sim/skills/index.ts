@@ -14,6 +14,9 @@ import { sacredFire } from './sacredFire';
 import { timeStop } from './timeStop';
 import { roadRoller } from './roadRoller';
 import { teleport } from './teleport';
+import { freezeShock } from './freezeShock';
+import { fusionBolt } from './fusionBolt';
+import { iceBeam } from './iceBeam';
 import type { SkillHost, SkillModule } from './skillTypes';
 import { whirlwind } from './whirlwind';
 
@@ -42,6 +45,9 @@ const SKILL_MODULES: SkillModule[] = [
   timeStop,
   roadRoller,
   teleport,
+  freezeShock,
+  fusionBolt,
+  iceBeam,
 ];
 
 const BY_ID = new Map<string, SkillModule>(SKILL_MODULES.map((m) => [m.id, m]));

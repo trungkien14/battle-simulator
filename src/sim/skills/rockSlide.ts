@@ -1,6 +1,7 @@
 import { clampX, clampY } from '../arena';
 import { applyDebuff, blockedByProtect, cutSkillVfx, dodgeAttack, mitigate } from '../combat';
 import { OBSTACLE_MAX, OBSTACLE_SIZE_MULT, PROTECT_SKILL_COST } from '../constants';
+import { chainCcFactor } from '../tactics';
 import { spendSkillCost } from './skillTypes';
 import type { SkillModule } from './skillTypes';
 
@@ -17,11 +18,11 @@ export const rockSlide: SkillModule = {
     );
     if (candidateFoes.length < 1) return false;
 
-    // Chọn mục tiêu có đông đối thủ xung quanh nhất (cụm địch)
+    // Chọn mục tiêu có đông đối thủ xung quanh nhất (cụm địch); Khống chế dây chuyền (tactics.ts chainCcFactor): chia cho hệ số ưu tiên kẻ đang bị nhắm (trần 0.7 -> tối đa x1.43; không ai bị nhắm = hệ số 1, giữ nguyên cách cũ)
     let bestTarget = candidateFoes[0];
     let maxCrowd = -1;
     for (const foe of candidateFoes) {
-      const crowd = candidateFoes.filter((c) => Math.hypot(c.x - foe.x, c.y - foe.y) <= 45).length;
+      const crowd = candidateFoes.filter((c) => Math.hypot(c.x - foe.x, c.y - foe.y) <= 45).length / chainCcFactor(u, foe, host.units);
       if (crowd > maxCrowd) {
         maxCrowd = crowd;
         bestTarget = foe;

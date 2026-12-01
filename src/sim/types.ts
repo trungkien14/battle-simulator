@@ -168,6 +168,8 @@ export interface Unit {
   retreatStartAt?: number; // mốc (giây sim) bắt đầu lần rút hiện tại; dùng để giới hạn tổng thời gian rút khi bị đuổi (RETREAT_CHASE_MAX_SEC)
   retreatReadyAt?: number; // trước mốc này không được vào rút lui lại (khóa chống lặp rút-đánh)
   retreatRestUntil?: number; // đã nép xong và đang đứng NGHỈ hồi phục đến mốc này (giây sim); undefined = chưa nghỉ
+  kyuremDrRemaining?: number; // thời gian còn lại (giây) của hiệu ứng giảm 20% sát thương nhận vào từ đòn đánh thường AoE của Black Kyurem
+  auraSlow?: number; // hệ số làm chậm tốc đánh & tốc chạy từ aura địch (vd Black Kyurem, 0..1)
 }
 
 // Sân nằm ngang: team 0 (xanh) bên trái, team 1 (đỏ) bên phải, dải đường giữa là vùng cấm đặt quân.

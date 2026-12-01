@@ -1,6 +1,7 @@
 import { clampX, clampY } from '../arena';
 import { RANGED_MIN_RANGE } from '../constants';
 import { WORLD } from '../types';
+import { assassinMageDiveBlocked, diveTarget } from '../tactics';
 import type { Unit } from '../types';
 import type { SkillHost } from './skillTypes';
 
@@ -45,6 +46,12 @@ export function updateDash(host: SkillHost, u: Unit, nowSec: number) {
   const fdy = foe.y - u.y;
   const fd = Math.hypot(fdx, fdy) || 0.0001;
   const reachD = u.stats.attackRange + (u.size + foe.size) / 2;
+  // Lao tới (engage) nhắm mục tiêu chiến thuật cho Sát thủ + Pháp sư (diveTarget); lùi/thoát thân vẫn tính theo địch gần nhất `foe`
+  const eng = diveTarget(u, host.units, foe);
+  const edx = eng.x - u.x;
+  const edy = eng.y - u.y;
+  const ed = Math.hypot(edx, edy) || 0.0001;
+  const ereachD = u.stats.attackRange + (u.size + eng.size) / 2;
   const isRanged = u.stats.attackRange >= RANGED_MIN_RANGE; // Lugia (100) và Ho-oh (112.5) đánh xa; Charizard (65) suýt soát, vẫn engage kiểu cận chiến
   let travel = 0;
   let dirSign = 1; // +1 lao tới địch, -1 thoát thân
@@ -55,16 +62,18 @@ export function updateDash(host: SkillHost, u: Unit, nowSec: number) {
   } else if (isRanged && fd < reachD * 0.45) {
     travel = dashSk.range;
     dirSign = -1;
-  } else if (!isRanged && u.hp >= u.maxHp * 0.5 && fd > reachD + 40 && fd <= reachD + dashSk.range + 40) {
-    travel = Math.min(dashSk.range, fd - reachD * 0.9);
+  } else if (!isRanged && u.hp >= u.maxHp * 0.5 && ed > ereachD + 40 && ed <= ereachD + dashSk.range + 40) {
+    travel = Math.min(dashSk.range, ed - ereachD * 0.9);
     engage = true;
   }
   if (travel <= 0) return;
   // Lao tới là dịch chuyển tức thì: không được nhảy một mình vào giữa hỏa lực đối phương (hai bên mới tổ chức, đang tiến lại gần nhau)
-  if (engage && !engageIsSafe(host, u, u.x + (fdx / fd) * travel, u.y + (fdy / fd) * travel)) return;
+  const mvx = engage ? edx / ed : fdx / fd; // hướng lao: tới mục tiêu engage, hoặc ra xa `foe` khi thoát thân
+  const mvy = engage ? edy / ed : fdy / fd;
+  if (engage && (assassinMageDiveBlocked(u, eng, host.units) || !engageIsSafe(host, u, u.x + mvx * travel, u.y + mvy * travel))) return; // Sát thủ + Pháp sư không lao Dash vào giữa cụm đông (tactics.ts)
 
-  let finalX = clampX(u.x + (fdx / fd) * travel * dirSign, u.size);
-  let finalY = clampY(u.y + (fdy / fd) * travel * dirSign, u.size);
+  let finalX = clampX(u.x + mvx * travel * dirSign, u.size);
+  let finalY = clampY(u.y + mvy * travel * dirSign, u.size);
 
   // Nếu lùi vào chân tường bị kẹt (< 15px), né thoát theo phương vuông góc về giữa map
   if (Math.hypot(finalX - u.x, finalY - u.y) < 15 && dirSign === -1) {

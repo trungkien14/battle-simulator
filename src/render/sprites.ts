@@ -7,6 +7,7 @@ import { CHARIZARD_SHEETS, CHARIZARD_MEGA_SHEETS } from './spriteData/charizardS
 import { RAYQUAZA_SHEETS, RAYQUAZA_MEGA_SHEETS } from './spriteData/rayquazaSheets';
 import { REGIGIGAS_SHEETS } from './spriteData/regigigasSheets';
 import { DIO_SHEETS } from './spriteData/dioSheets';
+import { BLACK_KYUREM_SHEETS } from './spriteData/blackKyuremSheets';
 
 export interface Pose {
   dx: number;  // dịch ngang (thế giới)
@@ -57,6 +58,7 @@ export const SHEETS_BY_DEF: Record<string, Record<string, SheetMeta>> = {
   rayquaza_mega: RAYQUAZA_MEGA_SHEETS,
   regigigas: REGIGIGAS_SHEETS,
   dio: DIO_SHEETS,
+  black_kyurem: BLACK_KYUREM_SHEETS,
 };
 
 // ---- Cache hình ảnh SkImage đã giải mã từ base64 ----
@@ -243,6 +245,70 @@ export function dragonAscentMotion(x1: number, y1: number, x2: number, y2: numbe
   };
 }
 
+// ---- Freeze Shock (Black Kyurem): tụ điện dưới đất -> nhảy cao vào cầu băng -> giáng mạnh xuống đích ----
+export const FS_CHARGE_SPLIT = 0.30; // 0..0.30 = tụ điện trên mặt đất
+export const FS_RISE_SPLIT = 0.72; // 0.30..0.72 = nhảy cao vào cầu băng (giữ đỉnh khi nền tối đen)
+export const FS_HEIGHT = 135;
+
+export interface FreezeShockMotion {
+  ox: number;
+  oy: number;
+  phase: 'charge' | 'rise' | 'dive';
+  q: number;
+}
+
+export function freezeShockMotion(x1: number, y1: number, x2: number, y2: number, p: number): FreezeShockMotion {
+  const pc = Math.max(0, Math.min(1, p));
+  if (pc < FS_CHARGE_SPLIT) {
+    return { ox: 0, oy: 0, phase: 'charge', q: pc / FS_CHARGE_SPLIT };
+  }
+  if (pc < FS_RISE_SPLIT) {
+    const q = (pc - FS_CHARGE_SPLIT) / (FS_RISE_SPLIT - FS_CHARGE_SPLIT);
+    const e = 1 - Math.pow(1 - q, 3);
+    return { ox: (x2 - x1) * 0.25 * e, oy: -FS_HEIGHT * e, phase: 'rise', q };
+  }
+  const q = (pc - FS_RISE_SPLIT) / (1 - FS_RISE_SPLIT);
+  const e = q * q * q;
+  return {
+    ox: (x2 - x1) * (0.25 + 0.75 * e),
+    oy: -FS_HEIGHT * (1 - e) + (y2 - y1) * e,
+    phase: 'dive',
+    q,
+  };
+}
+
+export const FB_CHARGE_SPLIT = 0.42; // 0..0.42 = tụ điện quanh thân
+export const FB_RISE_SPLIT = 0.72; // 0.42..0.72 = lướt vệt ngang bay lên cao
+export const FB_HEIGHT = 82;
+
+export interface FusionBoltMotion {
+  ox: number;
+  oy: number;
+  phase: 'charge' | 'dash' | 'dive';
+  q: number;
+}
+
+/** Quỹ đạo Fusion Bolt (Black Kyurem): tụ điện tại chỗ -> lướt vệt lên cao -> giáng xuống đích cùng cột sét. */
+export function fusionBoltMotion(x1: number, y1: number, x2: number, y2: number, p: number): FusionBoltMotion {
+  const pc = Math.max(0, Math.min(1, p));
+  if (pc < FB_CHARGE_SPLIT) {
+    return { ox: 0, oy: 0, phase: 'charge', q: pc / FB_CHARGE_SPLIT };
+  }
+  if (pc < FB_RISE_SPLIT) {
+    const q = (pc - FB_CHARGE_SPLIT) / (FB_RISE_SPLIT - FB_CHARGE_SPLIT);
+    const e = 1 - Math.pow(1 - q, 2.5);
+    return { ox: (x2 - x1) * 0.45 * e, oy: -FB_HEIGHT * e, phase: 'dash', q };
+  }
+  const q = (pc - FB_RISE_SPLIT) / (1 - FB_RISE_SPLIT);
+  const e = q * q * q;
+  return {
+    ox: (x2 - x1) * (0.45 + 0.55 * e),
+    oy: -FB_HEIGHT * (1 - e) + (y2 - y1) * e,
+    phase: 'dive',
+    q,
+  };
+}
+
 // ---- Trạng thái theo dõi động thái unit (chuyển động, hurt, hướng) ----
 interface UnitTrack {
   x: number;
@@ -259,7 +325,7 @@ const track = new Map<number, UnitTrack>();
 
 export const resetSpriteAnim = () => track.clear();
 /** Nhân vật đi bộ nặng nề (không bay lơ lửng): bỏ nhấp nhô/xoay/co giãn của pose, chỉ giữ giật khi trúng đòn và lao tới khi đấm. */
-const STEADY_POSE_DEFS = new Set(['regigigas', 'dio']);
+const STEADY_POSE_DEFS = new Set(['regigigas', 'dio', 'black_kyurem']);
 /** Hệ số thu nhỏ Dio + The World khi đang tung Muda (-15%). Dùng chung cho sprite (sprites.ts) và VFX (mudaBarrage.tsx). */
 export const MUDA_SCALE = 0.85;
 /** Hệ số thu nhỏ cỡ vẽ cơ bản của Dio (-20%). Chỉ ảnh hưởng hình ảnh, không đổi `size` va chạm trong units.json. */
@@ -268,6 +334,7 @@ export const hasSprite = (defId: string) => defId in SHEETS_BY_DEF;
 export const spriteDrawSize = (defId: string) => {
   if (!hasSprite(defId)) return 0;
   if (defId === 'dio') return 48 * DIO_BASE_SCALE; // 38.4 (nhỏ hơn Regigigas 20%)
+  if (defId === 'black_kyurem') return 64; // hover.fw = 104 -> k ≈ 0.615, tương đương Lugia/Rayquaza (48/80 = 0.6)
   return 48;
 };
 export const spriteCells = (defId: string) => (hasSprite(defId) ? 80 : 1);
@@ -293,6 +360,20 @@ export function spritePose(u: Unit, now: number): Pose {
   if (u.chargingSkill && u.chargingSkill.skillId === 'dragon_ascent') {
     const cs = u.chargingSkill;
     const m = dragonAscentMotion(cs.x1, cs.y1, cs.x2, cs.y2, 1 - cs.remaining / cs.duration);
+    return { dx: m.ox, dy: m.oy, rot: 0, sx: 1, sy: 1 };
+  }
+
+  // Freeze Shock (Black Kyurem): tụ điện tại chỗ rồi nhảy vọt vào cầu băng và giáng xuống đích
+  if (u.chargingSkill && u.chargingSkill.skillId === 'freeze_shock') {
+    const cs = u.chargingSkill;
+    const m = freezeShockMotion(cs.x1, cs.y1, cs.x2, cs.y2, 1 - cs.remaining / cs.duration);
+    return { dx: m.ox, dy: m.oy, rot: 0, sx: 1, sy: 1 };
+  }
+
+  // Fusion Bolt (Black Kyurem): tụ điện quanh thân -> lướt vệt ngang lên cao -> giáng xuống đích
+  if (u.chargingSkill && u.chargingSkill.skillId === 'fusion_bolt') {
+    const cs = u.chargingSkill;
+    const m = fusionBoltMotion(cs.x1, cs.y1, cs.x2, cs.y2, 1 - cs.remaining / cs.duration);
     return { dx: m.ox, dy: m.oy, rot: 0, sx: 1, sy: 1 };
   }
 
@@ -471,6 +552,15 @@ export function getUnitSprite(u: Unit, now: number, allUnits?: Unit[], tinted = 
         const meta = sheets.strike;
         frameIdx = frameFromTicks(Math.floor(am.q * meta.totalTicks) % meta.totalTicks, meta.durations);
       }
+    } else if ((cs.skillId === 'freeze_shock' || cs.skillId === 'fusion_bolt') && (sheets.charge || sheets.attack)) {
+      const phase =
+        cs.skillId === 'freeze_shock'
+          ? freezeShockMotion(cs.x1, cs.y1, cs.x2, cs.y2, 1 - cs.remaining / cs.duration).phase
+          : fusionBoltMotion(cs.x1, cs.y1, cs.x2, cs.y2, 1 - cs.remaining / cs.duration).phase;
+      action = phase === 'dive' && sheets.attack ? 'attack' : (sheets.charge ? 'charge' : 'attack');
+      const meta = sheets[action]!;
+      const ticks = Math.floor((1 - cs.remaining / cs.duration) * meta.totalTicks);
+      frameIdx = frameFromTicks(ticks % meta.totalTicks, meta.durations);
     } else {
       action = 'shoot';
       // Trong lúc tụ lực: mở to mỏ tích luỹ năng lượng
@@ -491,7 +581,7 @@ export function getUnitSprite(u: Unit, now: number, allUnits?: Unit[], tinted = 
     frameIdx = frameFromTicks(hurtTicks % meta.totalTicks, meta.durations);
   } else if (attackAge >= 0 && attackAge < 0.6) {
     // Đang trong chuỗi ra đòn đánh -> ưu tiên hiển thị động tác bắn & tia laze/lửa (Regigigas, Dio đánh cận chiến)
-    if (tdist > 22 && sheets.shoot && u.defId !== 'regigigas' && u.defId !== 'dio') {
+    if (tdist > 22 && sheets.shoot && u.defId !== 'regigigas' && u.defId !== 'dio' && u.defId !== 'black_kyurem') {
       action = 'shoot';
       const shootTicks = Math.floor(attackAge * 30);
       const meta = sheets.shoot;
@@ -538,6 +628,14 @@ export function getUnitSprite(u: Unit, now: number, allUnits?: Unit[], tinted = 
   if (u.chargingSkill && u.chargingSkill.skillId === 'dragon_ascent') {
     const am = dragonAscentMotion(u.chargingSkill.x1, u.chargingSkill.y1, u.chargingSkill.x2, u.chargingSkill.y2, 1 - u.chargingSkill.remaining / u.chargingSkill.duration);
     shadowScale = am.phase === 'rise' ? Math.max(0, 0.7 * (1 - am.q)) : 0;
+  }
+  if (u.chargingSkill && u.chargingSkill.skillId === 'freeze_shock') {
+    const fm = freezeShockMotion(u.chargingSkill.x1, u.chargingSkill.y1, u.chargingSkill.x2, u.chargingSkill.y2, 1 - u.chargingSkill.remaining / u.chargingSkill.duration);
+    shadowScale = fm.phase === 'charge' ? 1 : fm.phase === 'rise' ? Math.max(0, 0.7 * (1 - fm.q)) : 0;
+  }
+  if (u.chargingSkill && u.chargingSkill.skillId === 'fusion_bolt') {
+    const fm = fusionBoltMotion(u.chargingSkill.x1, u.chargingSkill.y1, u.chargingSkill.x2, u.chargingSkill.y2, 1 - u.chargingSkill.remaining / u.chargingSkill.duration);
+    shadowScale = fm.phase === 'charge' ? 1 : fm.phase === 'dash' ? Math.max(0, 0.7 * (1 - fm.q)) : 0;
   }
   if (u.chargingSkill && u.chargingSkill.skillId === 'road_roller') {
     const cs = u.chargingSkill;

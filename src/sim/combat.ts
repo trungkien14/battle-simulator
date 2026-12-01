@@ -16,17 +16,33 @@ export function applyDebuff(target: Unit, type: 'stun' | 'slow', baseDur: number
 /** Road Roller: trong lúc người tung đang bay + thi triển (suốt `chargingSkill` road_roller) chỉ nhận (1 - giá trị này) sát thương. */
 export const ROAD_ROLLER_DAMAGE_REDUCTION = 0.6;
 
+/** Black Kyurem: trong lúc tụ lực (`chargingSkill` là một trong KYUREM_CHARGE_SKILL_IDS) giảm 60% sát thương nhận vào. Giảm một phần nên KHÔNG vào `isImmune`. */
+export const KYUREM_CHARGE_DAMAGE_REDUCTION = 0.6;
+/** Black Kyurem: thời gian tụ lực (`chargeDuration`) của Freeze Shock/Fusion Bolt bị rút 40% (nhân 1 - hằng số này). VFX/sprite chạy theo tiến độ chuẩn hóa nên tự khớp. */
+export const KYUREM_CHARGE_TIME_REDUCTION = 0.4;
+export const KYUREM_CHARGE_SKILL_IDS: ReadonlySet<string> = new Set(['freeze_shock', 'fusion_bolt']);
+/** Black Kyurem: đòn đánh thường AoE tạo vùng năng lượng giúp bản thân giảm 20% sát thương nhận vào trong 3s. */
+export const KYUREM_BASIC_DR = 0.2;
+export const KYUREM_BASIC_DR_DURATION = 3;
+
 /**
- * Miễn thương 100% khi đang gồng Mega; đang thi triển Road Roller thì giảm ROAD_ROLLER_DAMAGE_REDUCTION (60%).
+ * Miễn thương 100% khi đang gồng Mega; đang thi triển Road Roller thì giảm ROAD_ROLLER_DAMAGE_REDUCTION (60%);
+ * Black Kyurem đang tụ lực Freeze Shock/Fusion Bolt thì giảm KYUREM_CHARGE_DAMAGE_REDUCTION (60%);
+ * Black Kyurem có hiệu ứng vùng năng lượng đánh thường thì giảm KYUREM_BASIC_DR (20%).
  * Mọi chỗ trừ máu địch phải bọc qua hàm này. Sát thương dương sau giảm luôn còn tối thiểu 1.
  */
 export function mitigate(target: Unit, dmg: number): number {
   if (target.megaTransformingUntil) return 0;
-  const dmgAfterPassive = damageTakenAfterPassive(target, dmg);
-  if (dmgAfterPassive > 0 && target.chargingSkill?.skillId === 'road_roller') {
-    return Math.max(1, Math.round(dmgAfterPassive * (1 - ROAD_ROLLER_DAMAGE_REDUCTION)));
+  let out = damageTakenAfterPassive(target, dmg);
+  if (out > 0 && target.chargingSkill?.skillId === 'road_roller') {
+    out = Math.max(1, Math.round(out * (1 - ROAD_ROLLER_DAMAGE_REDUCTION)));
+  } else if (out > 0 && target.chargingSkill && KYUREM_CHARGE_SKILL_IDS.has(target.chargingSkill.skillId)) {
+    out = Math.max(1, Math.round(out * (1 - KYUREM_CHARGE_DAMAGE_REDUCTION)));
   }
-  return dmgAfterPassive;
+  if (out > 0 && (target.kyuremDrRemaining ?? 0) > 0) {
+    out = Math.max(1, Math.round(out * (1 - KYUREM_BASIC_DR)));
+  }
+  return out;
 }
 
 /** Mỗi 1 đơn vị tốc chạy cộng thêm bấy nhiêu tỷ lệ né (moveSpeed 40 -> 10%, 49 -> 12%, 100 -> 25%). */

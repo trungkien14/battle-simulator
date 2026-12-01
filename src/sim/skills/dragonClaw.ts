@@ -1,6 +1,8 @@
 import { applyDebuff, blockedByProtect, cutSkillVfx, dodgeAttack, isDragonDanceActive, mitigate } from '../combat';
 import { PROTECT_SKILL_COST } from '../constants';
 import { boostOutgoing } from '../passives';
+import { chainCcFactor } from '../tactics';
+import type { Unit } from '../types';
 import { spendSkillCost } from './skillTypes';
 import type { SkillModule } from './skillTypes';
 
@@ -16,7 +18,9 @@ export const dragonClaw: SkillModule = {
       (e) => e.alive && e.team !== u.team && Math.hypot(e.x - u.x, e.y - u.y) <= sk.range + (u.size + e.size) / 2
     );
     if (nearby.length < 1) return false;
-    nearby.sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y));
+    // Khống chế dây chuyền (tactics.ts chainCcFactor): chấm = khoảng cách x hệ số ưu tiên kẻ đang bị nhắm (hệ số 1 khi không ai bị nhắm = vẫn địch gần nhất như cũ)
+    const ccScore = (e: Unit) => Math.hypot(e.x - u.x, e.y - u.y) * chainCcFactor(u, e, host.units);
+    nearby.sort((a, b) => ccScore(a) - ccScore(b));
     const tgt = nearby[0];
     spendSkillCost(u, sk);
     u.clawUntil = nowSec + 0.45;

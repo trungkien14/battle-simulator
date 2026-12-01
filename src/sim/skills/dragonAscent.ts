@@ -1,6 +1,7 @@
 import { clampX, clampY } from '../arena';
 import { blockedByProtect, cutSkillVfx, dodgeAttack, isDragonDanceActive, mitigate } from '../combat';
 import { PROTECT_SKILL_COST } from '../constants';
+import { assassinMageDiveBlocked, diveTarget } from '../tactics';
 import { spendSkillCost } from './skillTypes';
 import type { SkillModule } from './skillTypes';
 
@@ -15,7 +16,8 @@ export const dragonAscent: SkillModule = {
     const allEnemies = host.units.filter((e) => e.alive && e.team !== u.team);
     if (allEnemies.length < 1) return false;
     allEnemies.sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y));
-    const target = allEnemies[0];
+    const target = diveTarget(u, host.units, allEnemies[0]); // Sát thủ + Pháp sư: lao xuống mục tiêu pickTarget (máu thấp/lẻ) thay vì địch gần nhất; quân khác vẫn gần nhất
+    if (assassinMageDiveBlocked(u, target, host.units)) return false; // Sát thủ + Pháp sư (Rayquaza): không lao từ xa xuống giữa cụm địch đông (tactics.ts)
 
     const ddx = target.x - u.x;
     const ddy = target.y - u.y;
@@ -51,7 +53,7 @@ export const dragonAscent: SkillModule = {
       radius: 45,
       time: nowSec,
       chargeDuration: dashDuration,
-      danger: { x: destX, y: destY, r: 45, fromSec: nowSec, untilSec: nowSec + dashDuration, team: u.team }, // điểm hạ cánh: quân địch tránh bước vào khi đang lùi/rut (tactics.ts)
+      // Không điền `danger`: địch không né vùng hạ cánh (người dùng yêu cầu Phiên 192, xem PROGRESS.md)
     });
     return true;
   },

@@ -29,11 +29,13 @@ export const METEOR_INTERVAL_VAR = 6.0; // Biến động ngẫu nhiên chu kỳ
 export const METEOR_RAMP_SECONDS = 60; // Sau bấy nhiêu giây kể từ lúc bắt đầu trận thì chu kỳ rơi đạt mức ngắn nhất (giảm tuyến tính)
 export const METEOR_INTERVAL_MIN_SCALE = 0.4; // Hệ số nhân chu kỳ ngắn nhất (0.4 -> 2.4..4.8s), sàn để thiên thạch không dày đặc quá (mỗi viên tồn tại ~2.5s: cảnh báo 1.3 + nổ 1.2)
 export const METEOR_DAMAGE = 200; // TRẦN sát thương mỗi quân (xem METEOR_DAMAGE_FRAC); trước đây là sát thương cố định (190 -> 200)
-export const METEOR_DAMAGE_FRAC = 0.2; // Sát thương = 20% maxHp của quân trúng LÚC ĐẦU TRẬN (tăng dần tới METEOR_DAMAGE_FRAC_MAX sau METEOR_RAMP_SECONDS), tối đa METEOR_DAMAGE (trần CỐ ĐỊNH, không tăng theo thời gian)
-export const METEOR_DAMAGE_FRAC_MAX = 0.45; // Mức TỐI ĐA (% maxHp) sau METEOR_RAMP_SECONDS; quân máu cao hơn METEOR_DAMAGE / 0.45 (~444) bị trần 200 chặn nên mất ít hơn 45%
+export const METEOR_DAMAGE_FRAC = 0.2; // Sàn sát thương = 20% maxHp của quân trúng ở VIÊN ĐẦU TIÊN (tính từ METEOR_START_SEC, tăng dần tới METEOR_DAMAGE_FRAC_MAX sau METEOR_RAMP_SECONDS), tối đa METEOR_DAMAGE (trần CỐ ĐỊNH, không tăng theo thời gian)
+export const METEOR_DAMAGE_FRAC_MAX = 0.4; // Mức TỐI ĐA (% maxHp) sau METEOR_RAMP_SECONDS; quân máu cao hơn METEOR_DAMAGE / 0.4 (500) bị trần 200 chặn nên mất ít hơn 40%
 
-export const METEOR_MIN_HP = 50; // Ngưỡng máu: quân máu >= 50 trúng thiên thạch thì máu không tụt dưới 50 (không chết); quân máu < 50 nhận đủ sát thương (đã qua giảm sát thương) và chết nếu hết máu (Protect/Mega vẫn miễn)
 export const METEOR_LEAD_BIAS = 0.35; // Khi chọn quân làm tâm rơi: quân của đội đang dẫn (tổng máu cao hơn) có trọng số 1.35 so với 1.0 (lệch nhẹ thôi)
 export const METEOR_STUN_DURATION = 0.6; // Thời gian choáng khi trúng đòn va chạm (giây)
 export const METEOR_DOUBLE_AFTER_SEC = 120; // Từ mốc này (giây kể từ lúc bắt đầu trận, 2 phút) mỗi lần thiên thạch rơi là 2 viên CÙNG LÚC (chu kỳ rơi giữ nguyên)
+export const METEOR_START_SEC = 23; // Thiên thạch chỉ BẮT ĐẦU rơi từ giây này (viên đầu tiên sinh đúng mốc này); cũng là gốc thời gian tăng sát thương (meteorDamageFrac)
+export const METEOR_CROWD_SIDE_BONUS = 0.07; // Xác suất thiên thạch nhắm vào BÊN ĐÔNG HƠN (nhiều quân sống hơn) được CỘNG thêm 7 điểm phần trăm so với khi chỉ tính trọng số hiện có (chỉ áp nhánh nhắm theo quân 80%)
+export const METEOR_CROWD_SIDE_MAX_PROB = 0.95; // Trần xác suất bên đông sau khi cộng thêm (không bao giờ bỏ rơi bên còn lại hoàn toàn)
 
