@@ -1,76 +1,77 @@
 # Lugia — Hồ sơ Nhân vật, Kỹ năng & Asset
 
+> Nguồn sự thật: `src/data/units.json` (chỉ số gốc), `src/sim/skills/*.ts`, `src/sim/passives.ts`, `src/sim/classBuffs.ts`. Cập nhật theo code: Phiên 188b.
+
 ## 1. Vai trò & Đặc điểm
-- **Vai trò:** Siêu tướng Huyền thoại / Tanker phép tầm trung kiêm Hỗ trợ khống chế (Disruptor).
-- **Đặc trưng:** Lượng máu khổng lồ, giáp và kháng phép vượt trội, khả năng tự hồi phục HP và năng lượng liên tục. Sở hữu đòn đánh tầm trung (range 40) và bộ chiêu thức kiểm soát giao tranh cực mạnh.
-- **Giá điểm tuyển quân (Cost):** 120đ / 500đ ngân sách đội.
+- **ID:** `lugia` | **Cost:** 120đ / 500đ ngân sách đội | **Size:** 26
+- **Class:** Pháp sư (chính) + Tanker (phụ) -> combo "đứng trụ tung chiêu" (`isPillarCaster`, xem CONTEXT.md).
+- **Vai trò:** Pháp sư tầm xa kiêm tanker: máu và giáp cao, tự hồi máu, đứng một chỗ bắn chiêu thay vì né liên tục.
+- **Nội tại:** Multiscale (xem `docs/passives.md`).
 
 ---
 
-## 2. Bảng 19/19 Chỉ số Chiến đấu (Đã liên kết hoàn chỉnh vào Sim)
+## 2. Bảng 20 Chỉ số Chiến đấu
+Cột "units.json" là giá trị gốc. Cột "Sau buff class" là giá trị thực dùng trong trận (Pháp sư 100% + Tanker 50%, tính 1 lần ở `Sim.place()`); ô trống = không đổi.
 
-| Nhóm | Chỉ số | Giá trị | Ý nghĩa & Cơ chế trong Simulation |
+| Chỉ số | units.json | Sau buff class (≈) | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| **Sinh tồn** | `maxHp` | 400 | Lượng máu cơ bản cực lớn (gấp ~6.7 lần lính thường). |
-| | `armor` | 5 | Giảm sát thương vật lý nhận vào (tăng từ 4 để cân bằng với xạ thủ Ho-oh): `effArmor = armor * (1 - armorPierce)`. |
-| | `magicDefense` | 8 | Kháng phép: giảm sát thương kỹ năng/phép: `effMDef = magicDefense * (1 - magicPierce)`. |
-| | `hpRegen` | 10 | Hồi phục 10 HP mỗi 5 giây (`(10 / 5) * dt`). |
-| | `tenacity` | 0.5 | Kháng hiệu ứng 50%: rút ngắn một nửa thời gian bị choáng (`stun`) hoặc làm chậm (`slow`). |
-| **Năng lượng** | `maxMana` | 100 | Thanh năng lượng cyan hiển thị dưới thanh máu; đầy 100 mana sẽ kích hoạt tuyệt kỹ. |
-| | `manaRegen` | 8 | Hồi phục 8 Mana mỗi 5 giây (`(8 / 5) * dt`), kèm +10 mana mỗi lần tung đòn đánh. |
-| **Tấn công** | `physicalAttack` | 5 | Đòn đánh vật lý cận chiến khi bị áp sát (đập cánh). |
-| | `magicAttack` | 16 | Sức mạnh phép thuật (tăng từ 14 lên 16) làm gốc tính sát thương cho cả 3 kỹ năng. |
-| | `attackSpeed` | 0.8 | Tần suất tấn công (0.8 đòn/giây). |
-| | `attackRange` | 48 | Tầm tấn công xa (tăng 20% từ 40; phóng luồng khí năng lượng khi cách xa > 22px). |
-| | `cooldownReduction`| 0.0 | Tỉ lệ giảm thời gian hồi chiêu thức và hồi đòn đánh. |
-| | `armorPierce` | 0.0 | Tỉ lệ xuyên giáp vật lý (0..1). |
-| | `magicPierce` | 0.0 | Tỉ lệ xuyên kháng phép (0..1). |
-| | `critRate` | 0.0 | Tỉ lệ đòn đánh chí mạng (0..1). |
-| | `critDamage` | 1.5 | Hệ số nhân sát thương khi nổ chí mạng. |
-| | `lifeSteal` | 0.0 | Hút máu vật lý theo sát thương gây ra. |
-| | `magicLifeSteal` | 0.0 | Hút máu phép theo sát thương kỹ năng gây ra. |
-| **Cơ động** | `moveSpeed` | 30 | Tốc độ bay lướt trên chiến trường; tự lùi bước giữ cự ly an toàn (Kiting). |
+| `maxHp` | 454 | 472 | Tanker x1.04 |
+| `physicalAttack` | 6.3 | | Đòn đánh vật lý khi cần |
+| `magicAttack` | 14 | 14.84 | Pháp sư x1.06; gốc tính sát thương chiêu |
+| `maxMana` | 100 | | |
+| `armor` | 6.2 | 6.45 | Tanker x1.04 |
+| `magicDefense` | 8.9 | 9.26 | Tanker x1.04 |
+| `attackSpeed` | 0.8 | | đòn/giây |
+| `critRate` | 0.25 | | |
+| `critDamage` | 1.5 (mặc định) | | |
+| `cooldownReduction` | 0 | 0.04 | Pháp sư +4 điểm % |
+| `moveSpeed` | 37.62 | | |
+| `hpRegen` | 10 | | mỗi 5s |
+| `manaRegen` | 14 | 15.12 | Pháp sư x1.08; mỗi 5s |
+| `armorPierce` / `magicPierce` | 0 | | |
+| `lifeSteal` / `magicLifeSteal` | 0 | | |
+| `attackRange` | 100 | | Tầm xa |
+| `tenacity` | 0.5 | 0.55 | Tanker +5 điểm %; trần 0.85 trong `applyDebuff` |
+| `dodge` | 0.03495 | | Né thực = `dodge` + `moveSpeed` x hệ số (xem `dodgeChance`, combat.ts) |
 
 ---
 
-## 3. Hệ thống Kỹ năng Độc quyền (Skill Engine)
+## 3. Bộ Kỹ năng (theo thứ tự khai báo trong units.json)
+`castReadySkills` xét theo thứ tự này: đủ mana + hết hồi + `tryCast` true thì dừng.
 
-Lugia được trang bị 3 kỹ năng tự động kích hoạt theo tình huống chiến thuật:
+### 1. Recover
+- **Điều kiện:** máu < 50%. Dùng tức thì, không tụ lực.
+- **Tác động:** hồi `multiplier x maxHp` với multiplier 0.1167523875 (≈ 11.7% máu tối đa).
+- **Mana / Hồi chiêu:** 43.75 / 11.5s.
 
-### 1. Aeroblast (Tuyệt kỹ Không Gian Khí Áp)
-- **Cơ chế kích hoạt:** Tự động thi triển khi đạt 90 Mana (giảm từ 100 để kịp xả nộ trước xạ thủ Ho-oh) và có kẻ địch trong tầm phóng (range 140).
-- **Thuật toán nhắm & quét:** Raycast đoạn thẳng `distToSegment` vươn xa 140px + nổ bùng 50px diện rộng.
-- **Tác động:** Gây sát thương phép cực lớn bằng $2.875 \times magicAttack = 46$ cho toàn bộ kẻ địch nằm trên đường đi và vùng nổ; kích hoạt chớp đỏ trúng đòn 0.25s.
-- **Thị giác & Âm thanh:** Vòng khóa mục tiêu quanh chân, luồng năng lượng 3 lớp (lõi trắng 8px, hào quang xanh 22px, 2 tia xoáy năng lượng phụ tím) kết thúc bằng vụ nổ bung 6 hạt sparks; âm thanh laser siêu thanh `aeroblast.wav`.
+### 2. Whirlwind
+- **Điều kiện:** có ít nhất 1 địch trong 70px.
+- **Tác động:** với MỌI địch trong 70px: hất văng 45px (qua `knockback`), choáng 0.5s (giảm theo `tenacity` địch), sát thương phép `magicAttack x 0.5` (trừ kháng phép qua `mitigate`). Né đòn và khiên Protect xử lý từng mục tiêu.
+- **Mana / Hồi chiêu:** 40 / 8s.
 
-### 2. Recover (Tái Tạo Tế Bào)
-- **Cơ chế kích hoạt:** Tự động kích hoạt khi máu bản thân tụt xuống dưới 50% (`hp < maxHp * 0.5`); tiêu hao 43.75 Mana (tăng 25% từ 35); hồi chiêu 11.5s (tăng 15% từ 10s).
-- **Tác động:** Hồi phục tức thì ≈ 13.66% lượng máu tối đa (`maxHp * 0.1365525 ≈ 54.6 HP`; lịch sử multiplier: 0.3 -> 0.18 -> 0.153 -> 0.13005 -> 0.1365525, lần cuối tăng 5%).
-- **Thị giác & Âm thanh:** Vòng hào quang ngọc bích bành trướng cùng các hạt bụi tiên bay lên; âm thanh chuông ngọc lung linh `recover.wav`.
+### 3. Aeroblast
+- **Điều kiện:** có địch trong 140px. Chọn địch **xa nhất** trong tầm.
+- **Cơ chế:** tụ lực 0.35s, tia bay 0.20s. Trúng nếu nằm trên đường tia (bề rộng 14px) hoặc trong vùng nổ 50px tại đích.
+- **Sát thương:** `magicAttack x 2.875 x scale - kháng phép`, với `scale = 1 + 0.008 x (% máu đã mất của Lugia)`, tối đa +80% khi máu về 0. Dùng chung code tia với Sacred Fire (`beam.ts`).
+- **Mana / Hồi chiêu:** 70 / 5s.
 
-### 3. Whirlwind (Lốc Xoáy Bão Tố)
-- **Cơ chế kích hoạt:** Kích hoạt tự vệ khi có từ $\ge 2$ kẻ địch vây quanh trong bán kính 70px; tiêu hao 40 Mana; hồi chiêu 8s.
-- **Tác động:** Tạo một cơn bão lốc đẩy lùi toàn bộ kẻ địch xung quanh văng xa 45px, gây choáng 0.5s (rút ngắn theo `tenacity` của địch) và gây sát thương diện rộng $0.5 \times magicAttack$.
-- **Thị giác & Âm thanh:** 2 lớp sóng lốc xoáy màu bạc quét bung ra 360 độ; âm thanh tiếng gió gầm `whirlwind.wav`.
-
----
-
-## 4. Hệ thống Hoạt ảnh & Sprite Sheet 8 Hướng (PMD Standard)
-
-Nhân vật sử dụng bộ tài nguyên Sprite chuẩn từ *Pokémon Mystery Dungeon* đặt tại `assets/units/lugia/`:
-- **4 Action Sheets:**
-  1. `Hover-Anim.png`: Hoạt ảnh bay lơ lửng tại chỗ với nhịp thở dao động 3D.
-  2. `Attack-Anim.png`: Hoạt ảnh lao tới vỗ cánh cận chiến khi địch áp sát $\le 22$px.
-  3. `Shoot-Anim.png`: Hoạt ảnh ngửa cổ giải phóng luồng khí áp khi bắn xa $> 22$px.
-  4. `Hurt-Anim.png`: Hoạt ảnh trúng đòn giật mình khi mất máu.
-- **Timing & Khung hình:** Đọc chính xác từng frame từ `AnimData.xml` (`durations`, `hitFrame`, `totalTicks`).
-- **Định hướng 8 Hướng:** Tự động tính góc `atan2(dy, dx)` khóa thẳng vào hướng mục tiêu giao chiến (Nam, Đông Nam, Đông, Đông Bắc, Bắc, Tây Bắc, Tây, Tây Nam).
-- **Bộ nhớ đệm:** Render thông qua Skia Image từ Base64 và cache khung hình `SkPicture` theo khóa `defId_action_dir_frame` đạt chuẩn 60 FPS.
-- **Chân dung:** Icon Pixel 40x40 (`portrait.png`) hiển thị sắc nét trên thẻ chọn tướng và bóng ma kéo thả (`ghost`).
+### 4. Dash (chiêu chung, `updateDash`)
+- Không nằm trong vòng chiêu chính. Lugia là tướng đánh xa nên Dash dùng để **lùi**: khi máu < 40% và địch trong tầm + 40px, hoặc khi địch áp sát < 45% tầm đánh.
+- **Mana / Hồi chiêu / Quãng:** 10 / 9.5s / 75px.
 
 ---
 
-## 5. Cơ chế Cự ly & Di chuyển (Spacing System)
+## 4. Hành vi di chuyển (combo Pháp sư + Tanker)
+- Không phải hậu tuyến: không bị giữ hàng sau tiền tuyến, không peel-rút, không rút lui hồi phục.
+- Trong tầm đánh: **đứng yên đánh thường**, không orbit/kiting.
+- Chỉ **kite** (chạy `rangedMove` như pháp sư thường) khi địch vào gần hơn `0.6 x tầm` hoặc máu < 40% (`pillarShouldKite`, rangedOrbit.ts). Hai hằng số `PILLAR_KITE_DIST_FRAC` / `PILLAR_KITE_HP_FRAC` = 0 là quay về đứng trụ thuần.
+- Né thiên thạch và vùng `danger` của chiêu địch vẫn ưu tiên hơn đứng trụ.
+- Việc xem trận để kiểm chứng hành vi kite còn nợ (A19 trong PROGRESS.md).
 
-1. **Ally Spacing (Flocking Separation):** Các đơn vị đồng đội tự động đẩy nhẹ tách nhau khi cự ly $< 1.05 \times (size_1 + size_2)$ thông qua Spatial Hash Grid, giúp Lugia và đội quân tự động tản cánh cánh cung bao vây quân địch, không bao giờ bị dồn cục một hàng.
-2. **Kiting Spacing:** Là tướng đánh xa, khi bị kẻ địch áp sát quá gần ($< 45\%$ tầm đánh), Lugia chủ động bay lùi từng bước để giữ cự ly an toàn tối ưu.
+---
+
+## 5. Hệ thống Sprite 8 Hướng (PMD) & Asset
+- Asset tại `assets/units/lugia/`: `Hover-Anim.png`, `Attack-Anim.png`, `Shoot-Anim.png`, `Hurt-Anim.png`, `AnimData.xml`, `portrait.png` (40x40).
+- Khung hình đọc từ `AnimData.xml` (`durations`, `hitFrame`, `totalTicks`); hướng nhìn ánh xạ sang 8 hướng PMD theo mục tiêu.
+- Cache frame `SkPicture` theo `(defId, action, dir, frame)`; Hurt gồm 4 lớp (xem "Phụ lục HURT" trong CONTEXT.md).
+- Âm thanh riêng: `aeroblast.wav`, `recover.wav`, `whirlwind.wav` (đăng ký trong `src/audio/sound.ts`).

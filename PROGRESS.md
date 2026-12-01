@@ -7,7 +7,7 @@
 4. Mỗi dòng Sổ việc: việc | vì sao | file/vị trí | ưu tiên.
 5. Kiến trúc/quyết định thiết kế -> CONTEXT.md, không ghi ở đây.
 
-## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 185
+## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 188
 
 ### A. Nợ KIỂM CHỨNG (làm trước khi thêm tính năng)
 - [A19] Phiên 187 (Lugia lai đứng trụ + kite): CHƯA chạy `npm run typecheck` (phiên này không có shell trên máy dự án) và CHƯA xem trận. Cần: (1) typecheck; (2) xem Lugia: máu cao + địch >= 0.6*reach thì đứng yên đánh; địch vào < 0.6*reach thì lùi ra rồi dừng ~0.6*reach (không rung); máu < 40% thì orbit/kite như Ho-oh; (3) Dash lùi (địch < 0.45*reach) và kite đi bộ không lùi chồng quá xa. Nếu không ưng: `PILLAR_KITE_DIST_FRAC = 0` và `PILLAR_KITE_HP_FRAC = 0` trong rangedOrbit.ts = quay về đứng trụ thuần. [CAO]
@@ -161,6 +161,12 @@
 - Phiên 186: Không đổi code; giải thích cho người dùng ý nghĩa dòng B8(1) "Lugia chưa làm mỏ neo cho hậu tuyến khác" (đã có quyết định trong CONTEXT.md mục "Pháp sư + Tanker": Lugia đứng trụ nhưng `isFrontline` vẫn chỉ nhìn class chính tank/fighter nên không được tính làm mỏ neo). Tạo Learning.md.
 
 - Phiên 187: Lugia "lai" đứng trụ + kite: mặc định đứng yên đánh, chỉ chạy `rangedMove` khi địch < 0.6*reach hoặc máu < 40% (`pillarShouldKite` + 2 hằng số `PILLAR_KITE_*` trong rangedOrbit.ts, sửa điều kiện nhánh tầm xa trong sim.ts, cập nhật CONTEXT.md + comment tactics.ts). ĐÃ KIỂM CHỨNG: chạy thử số học bằng bản sao logic `rangedMove` ngoài dự án (máu cao, địch ở 40: lùi tới 76 rồi dừng, không rung; địch ở 100: đứng yên; máu 30%: giữ ~119.7 = 0.95*reach). CHƯA KIỂM CHỨNG: typecheck, xem trận thật (A19). Không có script SQL.
+
+- Phiên 188: Cập nhật lại readme.md cho khớp CONTEXT.md/PROGRESS.md (6 nhân vật + bảng class, 20 chỉ số, chiến thuật AI, thiên thạch/chướng ngại, trình diễn căng thẳng, nút điều khiển, trỏ tới CONTEXT/PROGRESS/Learning/docs/units). Chỉ sửa tài liệu, không đổi code. Không có việc dở mới; không có script SQL.
+
+- Phiên 188b: Đối chiếu và viết lại `docs/passives.md` (từ "đề xuất chưa code" thành mô tả bản đã code, 6 passive) và 4 hồ sơ `docs/units/{lugia,hooh,charizard,regigigas}.md` theo units.json + skills/*.ts + passives.ts + classBuffs.ts. Sửa lệch chính: Lugia tầm 100 + Dash; Mega ngưỡng 65% và gồng miễn 100% sát thương; Protect là khiên 3 điểm; Regigigas bỏ Earthquake, thêm Recover; 19 -> 20 chỉ số + cột sau buff class. Chỉ sửa tài liệu, không đổi code. Việc mới: B9 (thiếu hồ sơ Rayquaza, Dio). Không có script SQL.
+
+- Phiên 188c: Tạo `docs/units/rayquaza.md` và `docs/units/dio.md` (đóng B9, nay đủ hồ sơ cho cả 6 nhân vật) theo units.json + skills/*.ts + dioMuda.ts + passives.ts + classBuffs.ts. Phát hiện: Muda của Dio là đòn đánh thường (`dioMuda.ts`), không phải chiêu trong units.json; đã sửa readme.md và docs/passives.md cho đúng. Chỉ sửa tài liệu, không đổi code. Không có script SQL.
 
 ## Ghi chú kỹ thuật
 - Sát thương áp ngay trong tick nên thứ tự duyệt unit có ảnh hưởng nhỏ (deterministic theo id).

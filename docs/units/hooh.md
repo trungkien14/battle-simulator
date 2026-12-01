@@ -1,66 +1,77 @@
 # Ho-oh — Hồ sơ Nhân vật, Kỹ năng & Asset
 
+> Nguồn sự thật: `src/data/units.json` (chỉ số gốc), `src/sim/skills/*.ts`, `src/sim/passives.ts`, `src/sim/classBuffs.ts`. Cập nhật theo code: Phiên 188b.
+
 ## 1. Vai trò & Đặc điểm
-- **Vai trò:** Siêu tướng Huyền thoại / Xạ thủ tầm xa, DPS chủ lực sát thương hỗn hợp (Vật lý & Phép) kiêm Hỏa diễm AoE diện rộng.
-- **Đặc trưng:** Bộ chỉ số tấn công và công phép vượt trội, tầm đánh xa (range 75) kết hợp kiting giữ khoảng cách. Sở hữu chiêu thức Thánh Hỏa (Sacred Fire) bộc phá AoE cực lớn, Dũng Điểu (Brave Bird) càn quét phía trước, tự phục hồi (Recover) và quạt gió đẩy lùi tự vệ (Whirlwind).
-- **Cảm giác / Tính cách:** Chuẩn thần điểu Phượng Hoàng tái sinh của Pokémon bản gốc.
-- **Giá điểm tuyển quân (Cost):** 120đ / 500đ ngân sách đội.
+- **ID:** `hooh` | **Cost:** 120đ / 500đ ngân sách đội | **Size:** 26
+- **Class:** Pháp sư (chính) + Đấu sĩ (phụ). Hậu tuyến tầm xa (class chính mage), orbit + kiting giữ khoảng `0.95 x tầm`.
+- **Vai trò:** DPS phép tầm xa, sát thương diện rộng (Sacred Fire) kèm lao cận chiến (Brave Bird).
+- **Nội tại:** Resurrect (xem `docs/passives.md`).
 
 ---
 
-## 2. Bảng 19/19 Chỉ số Chiến đấu
+## 2. Bảng 20 Chỉ số Chiến đấu
+Cột "Sau buff class" là giá trị thực trong trận (Pháp sư 100% + Đấu sĩ 50%, tính ở `Sim.place()`); ô trống = không đổi.
 
-| Nhóm | Chỉ số | Giá trị | Ý nghĩa & Cơ chế trong Simulation |
+| Chỉ số | units.json | Sau buff class (≈) | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| **Sinh tồn** | `maxHp` | 310 | Lượng máu của chim thần huyền thoại (giảm 360 -> 340 -> 310). |
-| | `armor` | 3 | Giảm sát thương vật lý nhận vào: `effArmor = armor * (1 - armorPierce)`. |
-| | `magicDefense` | 8 | Kháng phép: giảm sát thương kỹ năng/phép: `effMDef = magicDefense * (1 - magicPierce)`. |
-| | `hpRegen` | 8 | Tái sinh 8 HP mỗi 5 giây (`(8 / 5) * dt`). |
-| | `tenacity` | 0.4 | Kháng hiệu ứng 40%: giảm thời gian bị choáng hoặc làm chậm. |
-| **Năng lượng** | `maxMana` | 100 | Thanh năng lượng cyan; đầy 100 mana tự kích hoạt tuyệt kỹ. |
-| | `manaRegen` | 8 | Hồi phục 8 Mana mỗi 5 giây, kèm tích lũy khi ra đòn. |
-| **Tấn công** | `physicalAttack` | 9 | Sát thương vật lý cơ bản (điều chỉnh từ 12 -> 9 để cân bằng với giáp 5 của Lugia). |
-| | `magicAttack` | 15 | Công phép (điều chỉnh từ 16 -> 15) làm gốc tính sát thương Thánh Hỏa. |
-| | `attackSpeed` | 0.95 | Tốc độ tấn công 0.95 đòn/giây (nhanh nhẹn). |
-| | `attackRange` | 75 | Tầm bắn xạ thủ (xa vượt trội so với Lugia 48, áp sát tầm Cung thủ 80). |
-| | `cooldownReduction`| 0.0 | Tỉ lệ giảm thời gian hồi chiêu. |
-| | `armorPierce` | 0.0 | Xuyên giáp vật lý. |
-| | `magicPierce` | 0.0 | Xuyên kháng phép. |
-| | `critRate` | 0.0 | Tỉ lệ chí mạng. |
-| | `critDamage` | 1.5 | Hệ số sát thương chí mạng. |
-| | `lifeSteal` | 0.0 | Hút máu vật lý. |
-| | `magicLifeSteal` | 0.0 | Hút máu phép. |
-| **Cơ động** | `moveSpeed` | 32 | Tốc độ bay lướt cơ động; tự động lùi bước kiting khi địch áp sát. |
+| `maxHp` | 454 | 468 | Đấu sĩ x1.03 |
+| `physicalAttack` | 9.1 | 9.33 | Đấu sĩ x1.025; gốc của Brave Bird |
+| `magicAttack` | 17.1 | 18.13 | Pháp sư x1.06; gốc của Sacred Fire |
+| `maxMana` | 100 | | |
+| `armor` | 3.6 | | |
+| `magicDefense` | 8.9 | | |
+| `attackSpeed` | 0.95 | | |
+| `critRate` | 0.3 | | |
+| `critDamage` | 1.5 (mặc định) | | |
+| `cooldownReduction` | 0 | 0.04 | Pháp sư +4 điểm % |
+| `moveSpeed` | 30.78 | | |
+| `hpRegen` | 8 | | mỗi 5s |
+| `manaRegen` | 14 | 15.12 | Pháp sư x1.08; mỗi 5s |
+| `armorPierce` / `magicPierce` | 0 | | |
+| `lifeSteal` / `magicLifeSteal` | 0 | | |
+| `attackRange` | 112.5 | | Tầm xa nhất đội hình hiện tại |
+| `tenacity` | 0.4 | | |
+| `dodge` | 0.03405 | | Né thực = `dodge` + `moveSpeed` x hệ số (xem `dodgeChance`) |
 
 ---
 
-## 3. Hệ thống 4 Kỹ năng (Skill Engine)
-
-Ho-oh được trang bị 4 kỹ năng tự động kích hoạt theo tình huống chiến thuật:
+## 3. Bộ Kỹ năng (theo thứ tự khai báo trong units.json)
 
 ### 1. Sacred Fire (Thánh Hỏa)
-- **Cơ chế:** Kỹ năng trấn phái độc quyền. Khóa mục tiêu xa nhất trong phạm vi 150px, tụ linh hỏa 0.25s rồi bắn luồng hỏa cầu xuyên hàng, phát nổ diện rộng bán kính 55px (AoE lớn nhất game). Kèm âm thanh SFX riêng `sacred_fire.wav` (hỏa diễm bùng nổ sống động).
-- **Tác động:** Gây sát thương phép $2.4 \times magicAttack = 36$ trừ kháng phép, gây cháy khói và chớp đỏ trúng đòn cho toàn bộ kẻ địch trong vùng ảnh hưởng.
-- **Mana & Cooldown:** 75 Mana (giảm từ 85), hồi chiêu 5s (giảm từ 6s).
+- **Điều kiện:** có địch trong 150px. Chọn địch **xa nhất** trong tầm.
+- **Cơ chế:** tụ lực 0.25s, tia bay 0.16s. Trúng nếu nằm trên đường tia (bề rộng 16px) hoặc trong vùng nổ 55px tại đích. Dùng chung code tia với Aeroblast (`beam.ts`).
+- **Sát thương:** `magicAttack x 2.4 - kháng phép` (xuyên phép nếu có), có hút máu phép nếu `magicLifeSteal > 0`. Gây khói cháy trên mục tiêu.
+- **Mana / Hồi chiêu:** 75 / 5s. SFX: `sacred_fire.wav`.
 
 ### 2. Brave Bird (Dũng Điểu)
-- **Cơ chế:** Kích hoạt khi có kẻ địch trong bán kính 90px. Ho-oh tung ra luồng sóng cánh hỏa dũng càn quét quét hình quạt về phía kẻ địch gần nhất.
-- **Tác động:** Gây sát thương vật lý $1.8 \times physicalAttack = 16.2$ và hất văng đẩy lùi kẻ địch 25px. Kèm âm thanh SFX riêng `brave_bird.wav` (tiếng vỗ cánh bổ nhào xé gió và nổ xung kích).
-- **Mana & Cooldown:** 80 Mana (tăng từ 60), hồi chiêu 7s (7s -> 9s -> 8s -> 7s).
+- **Cơ chế:** lao vật lý vào địch **gần nhất toàn sân** (không bị giới hạn bởi trường `range: 90`), dừng sát người địch sau 0.28s.
+- **Tác động:** mọi địch trong 32px quanh điểm đến nhận `physicalAttack x 1.8 - giáp`, bị hất văng 38px. Ho-oh chịu recoil 25% tổng sát thương gây ra (máu tối thiểu 1, không tự giết).
+- **Lưu ý hành vi:** mỗi lần tung kéo Ho-oh ra khỏi vạch orbit vào sát địch (quyết định C3 trong PROGRESS.md còn mở).
+- **Mana / Hồi chiêu:** 70 / 7s. SFX: `brave_bird.wav`.
 
-### 3. Recover (Hồi Phục)
-- **Cơ chế:** Tự động kích hoạt khi máu bản thân dưới 50% (`hp < maxHp * 0.5`).
-- **Tác động:** Hồi tức thì 15.75% HP tối đa (`maxHp * 0.1575 ≈ 48.8 HP`; tăng 5% từ 0.15).
-- **Mana & Cooldown:** 40 Mana, hồi chiêu 12s.
+### 3. Recover
+- **Điều kiện:** máu < 50%. Hồi `0.1346625 x maxHp` (≈ 13.5% máu tối đa), tức thì.
+- **Mana / Hồi chiêu:** 40 / 12s.
 
-### 4. Whirlwind (Gió Lốc)
-- **Cơ chế:** Kích hoạt tự vệ khi có kẻ địch áp sát trong phạm vi 70px.
-- **Tác động:** Thổi bay toàn bộ kẻ địch văng xa 45px, làm choáng 0.5s và gây sát thương phép nhẹ $0.5 \times magicAttack$.
-- **Mana & Cooldown:** 35 Mana, hồi chiêu 8s.
+### 4. Whirlwind
+- **Điều kiện:** có ít nhất 1 địch trong 70px.
+- **Tác động:** mọi địch trong 70px bị hất văng 45px, choáng 0.5s, sát thương phép `magicAttack x 0.5`.
+- **Mana / Hồi chiêu:** 35 / 8s.
+
+### 5. Dash (chiêu chung, `updateDash`)
+- Tướng đánh xa nên Dash dùng để lùi: máu < 40% khi địch trong tầm + 40px, hoặc địch áp sát < 45% tầm.
+- **Mana / Hồi chiêu / Quãng:** 10 / 9.5s / 75px.
 
 ---
 
-## 4. Hệ thống Hoạt ảnh Sprite Sheet 8 Hướng (PMD Standard)
-- Asset chính thức tại `assets/units/hooh/`: `Hover-Anim.png`, `Attack-Anim.png`, `Shoot-Anim.png`, `Hurt-Anim.png`, `AnimData.xml`, `portrait.png`.
-- Tự động khóa 8 hướng mặt xoay chuẩn PMD theo hướng địch.
-- Hỗ trợ đầy đủ 4 lớp Hurt: lùi nảy pose, khung hurt, chớp đỏ `hurtPaint` Skia.
+## 4. Hành vi di chuyển
+- Hậu tuyến: không vượt tiền tuyến + 40px cho tới khi có tín hiệu `assassinStrike` của đội; được peel bảo vệ khi bị địch áp sát.
+- Trong tầm đánh: orbit + kiting qua `rangedMove`, giữ quanh `0.95 x tầm` (hợp đồng `RANGED_HOLD_FRAC`).
+- Có rút lui hồi phục khi máu < 30% (khác Lugia/Regigigas).
+
+---
+
+## 5. Sprite Sheet 8 Hướng (PMD) & Asset
+- Asset tại `assets/units/hooh/`: `Hover-Anim.png`, `Attack-Anim.png`, `Shoot-Anim.png`, `Hurt-Anim.png`, `AnimData.xml`, `portrait.png`.
+- Hướng nhìn 8 hướng PMD theo mục tiêu; Hurt đủ 4 lớp (pose giật, khung hurt, nhuộm đỏ `hurtPaint`).
