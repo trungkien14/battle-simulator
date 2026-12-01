@@ -1,0 +1,246 @@
+import type { Stats } from './stats';
+
+export type Team = 0 | 1;
+export type Phase = 'placing' | 'fighting' | 'ended';
+
+export interface SkillDef {
+  id: string;
+  name: string;
+  manaCost: number;
+  cooldown: number; // thời gian hồi (giây)
+  range: number;
+  multiplier: number; // hệ số sát thương phép
+}
+
+export interface StatusEffect {
+  type: 'slow' | 'stun';
+  duration: number; // thời gian còn lại (giây)
+  value?: number; // mức độ hiệu ứng (vd: 0.4 cho làm chậm 40%)
+}
+
+export interface SkillCastEvent {
+  casterId: number;
+  skillId: string;
+  skillName: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  time: number; // thời điểm thi triển (giây)
+  radius?: number; // bán kính hiệu ứng diện rộng
+  chargeDuration?: number; // thời gian tụ lực trước khi phát nổ/phóng tia (giây)
+  /** Vùng rủi ro CÓ CẢNH BÁO (chiêu AoE có thời gian tụ lực, điểm rơi biết trước): chỉ chiêu nào điền mới được AI né (xem entersDangerZone trong tactics.ts). `team` = đội của người tung (chỉ quân đội kia né). Hiệu lực trong [fromSec, untilSec). */
+  danger?: { x: number; y: number; r: number; fromSec: number; untilSec: number; team: Team };
+  endedAt?: number; // mốc (giây sim) cắt VFX sớm: đặt khi mọi mục tiêu của chiêu đều né (xem cutSkillVfx trong combat.ts)
+}
+
+export interface ChargingSkill {
+  skillId: string;
+  name: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  remaining: number; // thời gian tụ lực còn lại (giây)
+  duration: number; // tổng thời gian tụ lực (giây)
+  multiplier: number;
+}
+
+/**
+ * Vòm ngưng đọng thời gian (Time Stop / Road Roller) của Dio. CHỈ đóng bǎng kẻ địch (khác `team`) nằm trong bán kính `r`:
+ * - `freezeUntil`: mọi kẻ địch trong vòng bị đóng bǎng đến mốc này (giây sim).
+ * - `centerId` + `centerUntil` (tùy chọn): riêng kẻ địch trung tâm bị đóng bǎng lâu hơn, đến `centerUntil`.
+ * - `until`: vòng tồn tại đến đây (>= freezeUntil và centerUntil); quá hạn sim tự xoá.
+ */
+export interface TimeStopState {
+  casterId: number;
+  team: Team;
+  x: number;
+  y: number;
+  r: number;
+  until: number;
+  freezeUntil: number;
+  centerId?: number;
+  centerUntil?: number;
+}
+
+export interface DeathEvent {
+  unitId: number;
+  defId: string;
+  team: Team;
+  x: number;
+  y: number;
+  size: number;
+  color: string;
+  time: number; // thời điểm tử trận (giây)
+}
+
+export interface Obstacle {
+  id: number;
+  x: number;
+  y: number;
+  r: number; // bán kính va chạm (hình tròn)
+  bornAt: number; // thời điểm bắt đầu cảnh báo (giây sim)
+  solidAt: number; // từ lúc này mới cứng (chặn/đẩy quân); trước đó chỉ là vòng cảnh báo
+  expireAt: number; // thời điểm biến mất
+}
+
+export interface MeteorEvent {
+  id: number;
+  x: number;
+  y: number;
+  r: number; // bán kính vùng rơi (64px, bé hơn Time Stop của Dio 2 ô)
+  bornAt: number; // thời điểm bắt đầu xuất hiện cảnh báo (giây sim)
+  landAt: number; // thời điểm thiên thạch va chạm mặt đất (giây sim)
+  expireAt: number; // thời điểm vụ nổ kết thúc (giây sim)
+  landed?: boolean; // cờ đánh dấu đã chạm đất gây sát thương
+}
+
+/** Vai trò chiến đấu (phân loại, chưa ảnh hưởng sim). Mỗi nhân vật 1-2 class, class đầu = chính. */
+export type UnitClass = 'fighter' | 'assassin' | 'tank' | 'mage' | 'marksman' | 'support';
+
+export const CLASS_INFO: Record<UnitClass, { vi: string; en: string }> = {
+  fighter: { vi: 'Đấu sĩ', en: 'Fighter' },
+  assassin: { vi: 'Sát thủ', en: 'Assassin' },
+  tank: { vi: 'Tanker', en: 'Tank' },
+  mage: { vi: 'Pháp sư', en: 'Mage' },
+  marksman: { vi: 'Xạ thủ', en: 'Marksman' },
+  support: { vi: 'Hỗ trợ', en: 'Support' },
+};
+
+export interface UnitDef {
+  id: string;
+  name: string;
+  color: string;
+  classes?: UnitClass[]; // 1-2 class; class đầu là chính
+  size: number; // cạnh hình vuông (đơn vị thế giới)
+  cost?: number; // giá điểm tuyển quân (ngân sách đội)
+  stats: Stats;
+  skills?: SkillDef[];
+}
+
+export interface Unit {
+  id: number;
+  defId: string;
+  classes?: UnitClass[]; // copy từ UnitDef.classes lúc đặt quân (isAssassin đọc ở đây)
+  team: Team;
+  x: number;
+  y: number;
+  spawnX: number; // vị trí ban đầu lúc đặt quân để reset trận giữ nguyên quân
+  spawnY: number;
+  size: number;
+  color: string;
+  cost: number;
+  hp: number;
+  maxHp: number;
+  mana: number;
+  maxMana: number;
+  stats: Stats;
+  baseStats?: Stats; // chỉ số gốc trước khi tiến hóa hoặc buff để reset trận đấu
+  cd: number; // thời gian hồi đòn đánh còn lại (giây)
+  alive: boolean;
+  hurtUntil?: number; // thời điểm kết thúc hiệu ứng chớp sáng trúng đòn (giây)
+  smokeUntil?: number; // thời điểm kết thúc hiệu ứng khói xanh khi trúng đòn Aeroblast (giây)
+  targetId?: number; // id mục tiêu đang nhắm tới
+  chargingSkill?: ChargingSkill; // trạng thái đang tụ lực kỹ năng (đứng yên gồng chiêu)
+  skills?: SkillDef[];
+  skillCds?: Record<string, number>;
+  effects?: StatusEffect[];
+  isMega?: boolean; // đã chuyển sang dạng Mega Charizard X khi máu <= 50%
+  megaTransformingUntil?: number; // thời điểm kết thúc quá trình gồng tiến hóa Mega (giây)
+  megaTransformStart?: number; // thời điểm bắt đầu gồng tiến hóa Mega (giây)
+  protectCharges?: number; // điểm khiên Protect còn lại (đòn thường trừ 1, chiêu trừ 3); hết = vỡ khiên
+  protectUntil?: number; // thời điểm kết thúc hiệu ứng bất tử Protect (giây)
+  dragonDanceUntil?: number; // thời điểm kết thúc buff Long Vũ Dragon Dance (giây)
+  clawUntil?: number; // thời điểm kết thúc động tác vung vuốt cào Dragon Claw (giây)
+  retargetAt?: number; // thời điểm (giây sim) được phép chọn lại mục tiêu; trước đó giữ mục tiêu hiện tại
+  rebirthUsed?: boolean; // passive Tái Sinh (Ho-oh) đã dùng trong trận này chưa
+  slowStartPhase?: 0 | 1 | 2; // passive Slow Start (Regigigas): 0 chưa áp, 1 đang bị giảm, 2 đã chuyển sang buff
+  orbitDir?: 1 | -1; // chiều quay Orbit hiện tại (lưu để đảo chiều có trạng thái, tránh dao động ở ranh giới vùng đệm mép)
+  mudaBarrageUntil?: number; // thời điểm kết thúc liên hoàn đấm Muda Muda (giây)
+  mudaNextHit?: number; // thời điểm gây sát thương đấm kế tiếp (mỗi 0.08s)
+  rrNextPunch?: number; // nhịp đấm tiếp theo trong chiêu Road Roller
+  rrInitialHit?: boolean; // cờ đánh dấu xe lu đã đè trúng đòn đầu tiên
+  isTimeFrozen?: boolean; // đang bị đóng băng trong vòm Time Stop của Dio
+  timeFrozenUntil?: number; // mốc (giây sim) hết đóng băng, đặt MỘT LẦN lúc Dio tung chiêu; không bị ngắt giữa chừng
+  dodgeFxAt?: number; // lần gần nhất phát chữ "Né!" (giây sim), để không spam chữ khi bị đánh dồn (Muda)
+  retreatUntil?: number; // đang rút lui hồi phục đến mốc này (giây sim); undefined = không rút (chiến thuật #6, xem tactics.ts)
+  retreatStartAt?: number; // mốc (giây sim) bắt đầu lần rút hiện tại; dùng để giới hạn tổng thời gian rút khi bị đuổi (RETREAT_CHASE_MAX_SEC)
+  retreatReadyAt?: number; // trước mốc này không được vào rút lui lại (khóa chống lặp rút-đánh)
+  retreatRestUntil?: number; // đã nép xong và đang đứng NGHỈ hồi phục đến mốc này (giây sim); undefined = chưa nghỉ
+}
+
+// Sân nằm ngang: team 0 (xanh) bên trái, team 1 (đỏ) bên phải, dải đường giữa là vùng cấm đặt quân.
+export const WORLD = {
+  w: 1600,
+  h: 360,
+  wallX: 800, // tâm dải giữa
+  wallW: 56, // bề rộng dải giữa
+};
+
+/**
+ * Tính toạ độ điểm xuất phát đòn đánh / kỹ năng (miệng Lugia hoặc tâm vũ khí)
+ */
+export function getUnitMouthPos(u: Unit, targetX?: number, targetY?: number): { x: number; y: number } {
+  if (u.defId !== 'lugia' && u.defId !== 'hooh' && u.defId !== 'charizard' && u.defId !== 'rayquaza' && u.defId !== 'regigigas' && u.defId !== 'dio') {
+    return { x: u.x, y: u.y - u.size / 2 };
+  }
+
+  // Góc hướng mặt theo mục tiêu (nếu có) hoặc mặc định theo đội
+  let dir = u.team === 0 ? 2 : 6;
+  if (targetX !== undefined && targetY !== undefined) {
+    const tdx = targetX - u.x;
+    const tdy = targetY - u.y;
+    if (Math.hypot(tdx, tdy) >= 0.01) {
+      const angle = Math.atan2(tdy, tdx);
+      const octant = Math.round((angle / Math.PI) * 4);
+      const octMap: Record<number, number> = {
+        0: 2, 1: 1, 2: 0, 3: 7, 4: 6, '-4': 6, '-3': 5, '-2': 4, '-1': 3,
+      };
+      dir = octMap[octant] ?? (u.team === 0 ? 2 : 6);
+    }
+  }
+
+  let hOffset = 18;
+  let vOffset = -14;
+
+  switch (dir) {
+    case 2: // East
+      hOffset = 18;
+      vOffset = -14;
+      break;
+    case 6: // West
+      hOffset = -18;
+      vOffset = -14;
+      break;
+    case 3: // North-East
+      hOffset = 14;
+      vOffset = -18;
+      break;
+    case 5: // North-West
+      hOffset = -14;
+      vOffset = -18;
+      break;
+    case 1: // South-East
+      hOffset = 14;
+      vOffset = -9;
+      break;
+    case 7: // South-West
+      hOffset = -14;
+      vOffset = -9;
+      break;
+    case 4: // North
+      hOffset = 0;
+      vOffset = -20;
+      break;
+    case 0: // South
+      hOffset = 0;
+      vOffset = -8;
+      break;
+  }
+
+  return {
+    x: u.x + hOffset,
+    y: u.y + vOffset,
+  };
+}

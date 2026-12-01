@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Battle Simulator",
+    "slug": "battle-simulator",
+    "version": "1.0.0",
+    "orientation": "landscape",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {},
+    "plugins": [
+      "expo-audio"
+    ]
+  }
+}

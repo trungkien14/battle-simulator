@@ -1,0 +1,364 @@
+[
+  {
+    "id": "lugia",
+    "classes": ["mage", "tank"],
+    "name": "Lugia",
+    "color": "#dfe7f2",
+    "size": 26,
+    "cost": 120,
+    "stats": {
+      "maxHp": 454,
+      "physicalAttack": 6.3,
+      "magicAttack": 14,
+      "maxMana": 100,
+      "armor": 6.2,
+      "magicDefense": 8.9,
+      "attackSpeed": 0.8,
+      "moveSpeed": 37.62,
+      "dodge": 0.03495,
+      "hpRegen": 10,
+      "manaRegen": 14,
+      "attackRange": 100,
+      "critRate": 0.25,
+      "tenacity": 0.5
+    },
+    "skills": [
+      {
+        "id": "recover",
+        "name": "Recover",
+        "manaCost": 43.75,
+        "cooldown": 11.5,
+        "range": 0,
+        "multiplier": 0.1167523875
+      },
+      {
+        "id": "whirlwind",
+        "name": "Whirlwind",
+        "manaCost": 40,
+        "cooldown": 8,
+        "range": 70,
+        "multiplier": 0.5
+      },
+      {
+        "id": "aeroblast",
+        "name": "Aeroblast",
+        "manaCost": 70,
+        "cooldown": 5,
+        "range": 140,
+        "multiplier": 2.875
+      },
+      {
+        "id": "dash",
+        "name": "Dash",
+        "manaCost": 10,
+        "cooldown": 9.5,
+        "range": 75,
+        "multiplier": 0
+      }
+    ]
+  },
+  {
+    "id": "hooh",
+    "classes": ["mage", "fighter"],
+    "name": "Ho-oh",
+    "color": "#ef4444",
+    "size": 26,
+    "cost": 120,
+    "stats": {
+      "maxHp": 454,
+      "physicalAttack": 9.1,
+      "magicAttack": 17.1,
+      "maxMana": 100,
+      "armor": 3.6,
+      "magicDefense": 8.9,
+      "attackSpeed": 0.95,
+      "moveSpeed": 30.78,
+      "dodge": 0.03405,
+      "hpRegen": 8,
+      "manaRegen": 14,
+      "attackRange": 112.5,
+      "critRate": 0.3,
+      "tenacity": 0.4
+    },
+    "skills": [
+      {
+        "id": "sacred_fire",
+        "name": "Sacred Fire",
+        "manaCost": 75,
+        "cooldown": 5,
+        "range": 150,
+        "multiplier": 2.4
+      },
+      {
+        "id": "brave_bird",
+        "name": "Brave Bird",
+        "manaCost": 70,
+        "cooldown": 7,
+        "range": 90,
+        "multiplier": 1.8
+      },
+      {
+        "id": "recover",
+        "name": "Recover",
+        "manaCost": 40,
+        "cooldown": 12,
+        "range": 0,
+        "multiplier": 0.1346625
+      },
+      {
+        "id": "whirlwind",
+        "name": "Whirlwind",
+        "manaCost": 35,
+        "cooldown": 8,
+        "range": 70,
+        "multiplier": 0.5
+      },
+      {
+        "id": "dash",
+        "name": "Dash",
+        "manaCost": 10,
+        "cooldown": 9.5,
+        "range": 75,
+        "multiplier": 0
+      }
+    ]
+  },
+  {
+    "id": "charizard",
+    "classes": ["fighter", "assassin"],
+    "name": "Charizard",
+    "color": "#f97316",
+    "size": 26,
+    "cost": 120,
+    "stats": {
+      "maxHp": 342,
+      "physicalAttack": 5.9,
+      "magicAttack": 16.9,
+      "maxMana": 100,
+      "armor": 3.1,
+      "magicDefense": 4.9,
+      "attackSpeed": 0.9,
+      "moveSpeed": 37.8,
+      "dodge": 0.0255,
+      "hpRegen": 4,
+      "manaRegen": 15,
+      "attackRange": 65,
+      "critRate": 0.3,
+      "critDamage": 1.75,
+      "tenacity": 0.3
+    },
+    "skills": [
+      {
+        "id": "dragon_dance",
+        "name": "Dragon Dance",
+        "manaCost": 60,
+        "cooldown": 10,
+        "range": 0,
+        "multiplier": 1.4
+      },
+      {
+        "id": "flare_blitz",
+        "name": "Flare Blitz",
+        "manaCost": 60,
+        "cooldown": 6,
+        "range": 110,
+        "multiplier": 2.2
+      },
+      {
+        "id": "dragon_claw",
+        "name": "Dragon Claw",
+        "manaCost": 50,
+        "cooldown": 6,
+        "range": 50,
+        "multiplier": 2.5
+      },
+      {
+        "id": "protect",
+        "name": "Protect",
+        "manaCost": 65,
+        "cooldown": 12,
+        "range": 0,
+        "multiplier": 1.0
+      },
+      {
+        "id": "dash",
+        "name": "Dash",
+        "manaCost": 10,
+        "cooldown": 6.5,
+        "range": 75,
+        "multiplier": 0
+      }
+    ]
+  },
+  {
+    "id": "rayquaza",
+    "classes": ["assassin", "mage"],
+    "name": "Rayquaza",
+    "color": "#10b981",
+    "size": 28,
+    "cost": 130,
+    "stats": {
+      "maxHp": 450,
+      "physicalAttack": 10,
+      "magicAttack": 23.3,
+      "maxMana": 100,
+      "armor": 3.6,
+      "magicDefense": 5.2,
+      "attackSpeed": 0.95,
+      "moveSpeed": 35.91,
+      "dodge": 0.025725,
+      "hpRegen": 6,
+      "manaRegen": 15,
+      "attackRange": 60,
+      "critRate": 0.35,
+      "critDamage": 1.85,
+      "tenacity": 0.4
+    },
+    "skills": [
+      {
+        "id": "dragon_dance",
+        "name": "Dragon Dance",
+        "manaCost": 55,
+        "cooldown": 10,
+        "range": 0,
+        "multiplier": 1.45
+      },
+      {
+        "id": "dragon_ascent",
+        "name": "Dragon Ascent",
+        "manaCost": 55,
+        "cooldown": 6.5,
+        "range": 130,
+        "multiplier": 2.8
+      },
+      {
+        "id": "earthquake",
+        "name": "Earthquake",
+        "manaCost": 50,
+        "cooldown": 6,
+        "range": 85,
+        "multiplier": 2.2
+      },
+      {
+        "id": "dash",
+        "name": "Dash",
+        "manaCost": 10,
+        "cooldown": 6.5,
+        "range": 75,
+        "multiplier": 0
+      }
+    ]
+  },
+  {
+    "id": "regigigas",
+    "classes": ["tank", "fighter"],
+    "name": "Regigigas",
+    "color": "#eab308",
+    "size": 30,
+    "cost": 130,
+    "stats": {
+      "maxHp": 500,
+      "physicalAttack": 10,
+      "magicAttack": 8.0,
+      "maxMana": 100,
+      "armor": 9,
+      "magicDefense": 9,
+      "attackSpeed": 0.75,
+      "moveSpeed": 31.5,
+      "dodge": 0.02625,
+      "hpRegen": 8,
+      "manaRegen": 13,
+      "attackRange": 14,
+      "critRate": 0.2,
+      "critDamage": 1.75,
+      "tenacity": 0.75
+    },
+    "skills": [
+      {
+        "id": "protect",
+        "name": "Protect",
+        "manaCost": 55,
+        "cooldown": 10,
+        "range": 0,
+        "multiplier": 1.0
+      },
+      {
+        "id": "rock_slide",
+        "name": "Rock Slide",
+        "manaCost": 55,
+        "cooldown": 7.5,
+        "range": 110,
+        "multiplier": 2.2
+      },
+      {
+        "id": "recover",
+        "name": "Recover",
+        "manaCost": 45,
+        "cooldown": 12,
+        "range": 0,
+        "multiplier": 0.15
+      }
+    ]
+  },
+  {
+    "id": "dio",
+    "classes": ["assassin", "fighter"],
+    "name": "Dio",
+    "color": "#eab308",
+    "size": 30,
+    "cost": 140,
+    "stats": {
+      "maxHp": 410,
+      "physicalAttack": 13,
+      "magicAttack": 12,
+      "maxMana": 100,
+      "armor": 5.0,
+      "magicDefense": 5.5,
+      "attackSpeed": 1.15,
+      "moveSpeed": 49.03959375,
+      "dodge": 0.024161953125,
+      "hpRegen": 12,
+      "manaRegen": 14,
+      "attackRange": 36,
+      "critRate": 0.35,
+      "critDamage": 2.0,
+      "armorPierce": 0.25,
+      "magicPierce": 0.2,
+      "tenacity": 0.5
+    },
+    "skills": [
+      {
+        "id": "time_stop",
+        "name": "Time Stop",
+        "manaCost": 60,
+        "cooldown": 14,
+        "range": 150,
+        "multiplier": 1.2
+      },
+      {
+        "id": "road_roller",
+        "name": "Road Roller",
+        "manaCost": 60,
+        "cooldown": 18,
+        "range": 160,
+        "multiplier": 3.6
+      },
+      {
+        "id": "teleport",
+        "name": "Teleport",
+        "manaCost": 60,
+        "cooldown": 12,
+        "range": 380,
+        "multiplier": 0
+      },
+      {
+        "id": "dash",
+        "name": "Dash",
+        "manaCost": 10,
+        "cooldown": 7.5,
+        "range": 80,
+        "multiplier": 0
+      }
+    ]
+  }
+]

@@ -1,0 +1,27 @@
+import { spendSkillCost } from './skillTypes';
+import type { SkillModule } from './skillTypes';
+
+/**
+ * Recover: hồi `multiplier * maxHp` máu khi máu < 50%. Dùng tức thì (không tụ lực), chỉ phát castEvent để VFX vẽ quầng hồi máu.
+ */
+export const recover: SkillModule = {
+  id: 'recover',
+  tryCast(host, u, sk, nowSec) {
+    if (u.hp >= u.maxHp * 0.5) return false;
+    const heal = u.maxHp * sk.multiplier;
+    u.hp = Math.min(u.maxHp, u.hp + heal);
+    spendSkillCost(u, sk);
+    host.castEvents.push({
+      casterId: u.id,
+      skillId: sk.id,
+      skillName: sk.name,
+      x1: u.x,
+      y1: u.y,
+      x2: u.x,
+      y2: u.y,
+      radius: 36,
+      time: nowSec,
+    });
+    return true;
+  },
+};
