@@ -10,7 +10,7 @@ import type { RenderSprite } from './sprites';
 
 const TEAM_COLOR = ['#3b82f6', '#ef4444'];
 
-/** Màu thanh máu: xanh lá; khi ở cặp cuối mà máu <= 30% thì nhấp nháy đỏ/vàng (~4Hz, theo đồng hồ thật nên không chậm theo slow-mo). */
+/** Màu thanh máu: xanh lá; khi ở cặp cuối mà máu <= 30% thì nhấp nháy đỏ/vàng (~4Hz, theo đồng hồ thật). */
 export function hpColor(u: Unit): string {
   if (tension.active && u.hp / u.maxHp <= LOW_HP_FRAC) {
     return Math.floor(performance.now() / 120) % 2 === 0 ? '#ef4444' : '#fef08a';

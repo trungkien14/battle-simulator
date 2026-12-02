@@ -6,6 +6,9 @@ import type { Unit } from '../types';
 import { spendSkillCost } from './skillTypes';
 import type { SkillModule } from './skillTypes';
 
+/** Hệ số sát thương cuối (sau trừ giáp) của Dragon Claw: 1.15 = +15% (cân bằng, chỉnh tại đây). */
+export const DRAGON_CLAW_DAMAGE_BOOST = 1.15;
+
 /**
  * Dragon Claw (Charizard): vuốt rồng đơn mục tiêu vào địch GẦN NHẤT trong `sk.range` (+ nửa kích thước hai bên).
  * Sát thương = (công vật lý [x1.4 nếu Dragon Dance] * multiplier * critDamage - giáp), choáng 0.4s. Khiên Protect chặn trọn đòn.
@@ -29,7 +32,7 @@ export const dragonClaw: SkillModule = {
     if (!dodged && !blockedByProtect(tgt, nowSec, PROTECT_SKILL_COST)) {
       const effArmor = Math.max(0, tgt.stats.armor * (1 - Math.min(1, u.stats.armorPierce)));
       const atk = u.stats.physicalAttack * (isDragonDanceActive(u, nowSec) ? 1.4 : 1.0);
-      const dmg = mitigate(tgt, boostOutgoing(u, Math.max(1, Math.round(atk * sk.multiplier * u.stats.critDamage - effArmor))));
+      const dmg = mitigate(tgt, boostOutgoing(u, Math.max(1, Math.round((atk * sk.multiplier * u.stats.critDamage - effArmor) * DRAGON_CLAW_DAMAGE_BOOST))));
       tgt.hp -= dmg;
       tgt.hurtUntil = nowSec + 0.35;
       applyDebuff(tgt, 'stun', 0.4);

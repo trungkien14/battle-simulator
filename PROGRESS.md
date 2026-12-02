@@ -7,17 +7,15 @@
 4. Mỗi dòng Sổ việc: việc | vì sao | file/vị trí | ưu tiên.
 5. Kiến trúc/quyết định thiết kế -> CONTEXT.md, không ghi ở đây.
 
-## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 209
+## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 212
 
 ### A. Nợ KIỂM CHỨNG (làm trước khi thêm tính năng)
-
 
 ### B. Tính năng/cải tiến CHƯA LÀM (chỉ làm khi bạn yêu cầu, từng cái một)
 - [B7] Tối ưu cho 200-500 quân (mốc dài hạn). [THẤP]
 - [B12] Thiếu hồ sơ `docs/units/black_kyurem.md`; chưa kiểm `readme.md` + `docs/passives.md` đã có Black Kyurem/passive `chilling_aura` chưa (Phiên 188 chỉ ghi 6 nhân vật). [THẤP]
 
 ### C. Quyết định hành vi đang mở (chốt khi xem trận)
-- [C2] Nghỉ sau khi nép (8s) đủ dài chưa: không có hồi máu thụ động thì nghỉ xong vẫn <50% rồi quay lại đánh. Giữ hay tăng?
 
 ### D. KHÔNG LÀM (chủ ý, chỉ làm nếu đổi hợp đồng)
 - Cận chiến trong tầm không giãn: giãn xung đột luật đi thẳng tới `contact` (CONTEXT.md, chống rung ở ranh giới tầm). Muốn làm phải đổi hợp đồng (vd cho cận chiến đứng lùi trong dải [contact, reach]).
@@ -43,6 +41,9 @@
 - Phiên 192–198: Thêm Black Kyurem, Passive, 3 kỹ năng AoE và hoàn thiện VFX.
 - Phiên 199–200: Thiết kế lại HUD và thêm chức năng bật/tắt sự kiện ngẫu nhiên.
 - Phiên 201–209: Cân bằng Black Kyurem; hoàn thiện cơ chế thiên thạch về sát thương, thời điểm xuất hiện và xác suất chọn mục tiêu.
+- Phiên 210: Bỏ trạng thái đứng nghỉ sau khi rút lui (`updateRetreat`); rút lui giữ nguyên cho mọi tướng trừ tank/Lugia.
+- Phiên 211: Dragon Claw +15% và Flare Blitz +5% sát thương (hệ số `*_DAMAGE_BOOST` áp trên sát thương sau trừ giáp/kháng phép, trước `boostOutgoing`/`mitigate`; `units.json` giữ nguyên).
+- Phiên 212: Bỏ slow-mo cuối trận (xóa `timeScale`/`slowUsed`/`SLOWMO_*` trong `tension.ts`, `acc += dt` trong `App.tsx`); giữ nhạc dồn (`tension.level`), camera bám cặp cuối, nhấp nháy thanh máu.
 
 ## Ghi chú kỹ thuật
 - Sát thương áp ngay trong tick nên thứ tự duyệt unit có ảnh hưởng nhỏ (deterministic theo id).

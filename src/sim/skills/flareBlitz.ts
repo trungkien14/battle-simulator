@@ -5,6 +5,9 @@ import { boostOutgoing } from '../passives';
 import { spendSkillCost } from './skillTypes';
 import type { SkillModule } from './skillTypes';
 
+/** Hệ số sát thương cuối (sau trừ giáp + kháng phép) của Flare Blitz: 1.05 = +5% (cân bằng, chỉnh tại đây). */
+export const FLARE_BLITZ_DAMAGE_BOOST = 1.05;
+
 /**
  * Flare Blitz (Charizard): khi có địch trong `sk.range`, lao hỏa diễm vào địch GẦN NHẤT (dừng sát người, 0.22s).
  * `tryCast` đặt `chargingSkill` + castEvent. `resolve` áp ĐƠN MỤC TIÊU: chọn 1 địch gần điểm va chạm nhất trong 1.5 ô (30px),
@@ -74,7 +77,7 @@ export const flareBlitz: SkillModule = {
       const effMDef = Math.max(0, tgt.stats.magicDefense * (1 - Math.min(1, u.stats.magicPierce)));
       const phys = physAtk * cs.multiplier;
       const magic = u.stats.magicAttack * 1.2;
-      const dmg = mitigate(tgt, boostOutgoing(u, Math.max(1, Math.round((phys - effArmor) + (magic - effMDef)))));
+      const dmg = mitigate(tgt, boostOutgoing(u, Math.max(1, Math.round(((phys - effArmor) + (magic - effMDef)) * FLARE_BLITZ_DAMAGE_BOOST))));
       totalDmg = dmg;
       tgt.hp -= dmg;
       tgt.hurtUntil = nowSec + 0.3;

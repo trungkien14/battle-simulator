@@ -1,7 +1,7 @@
 import { ARENA_MAX_Y, ARENA_MIN_Y, clamp, clampX, clampY, edgeInward } from './arena';
 import { ASSASSIN_SCAN_RANGE, assassinApproachDir, isAssassin, isolationFactor } from './assassin';
 import { applyClassBuffs } from './classBuffs';
-import { allySpreadPush, assassinHoldDistance, assassinRetreatDistance, dangerAvoidDir, dangerSpreadFactor, entersDangerZone, entersMeteorZone, assassinStrikeSignal, backlineHoldDistance, backlineRetreatDistance, backlineRetreatSteer, blitzkriegTargetFactor, DIVE_SCAN_RANGE, diveActive, diveTargetFactor, fighterAssassinPlan, fighterAssassinTargetFactor, isFighterAssassin, isPillarCaster, meteorSpreadFactor, NO_PLAN, PEEL_HOLD_SEC, peelRetreatDir, peelTarget, PINCER_FLANK_MAX_MULT, pincerFlankSide, pincerWings, RETREAT_CHASE_MAX_SEC, RETREAT_LOCKOUT_SEC, RETREAT_MAX_SEC, RETREAT_REST_SEC, retreatChased, retreatDir, retreatSettled, retreatShouldContinue, retreatShouldStart, selectTeamPlan, SPREAD_STEP_FRAC, targetClassFactor } from './tactics';
+import { allySpreadPush, assassinHoldDistance, assassinRetreatDistance, dangerAvoidDir, dangerSpreadFactor, entersDangerZone, entersMeteorZone, assassinStrikeSignal, backlineHoldDistance, backlineRetreatDistance, backlineRetreatSteer, blitzkriegTargetFactor, DIVE_SCAN_RANGE, diveActive, diveTargetFactor, fighterAssassinPlan, fighterAssassinTargetFactor, isFighterAssassin, isPillarCaster, meteorSpreadFactor, NO_PLAN, PEEL_HOLD_SEC, peelRetreatDir, peelTarget, PINCER_FLANK_MAX_MULT, pincerFlankSide, pincerWings, RETREAT_CHASE_MAX_SEC, RETREAT_LOCKOUT_SEC, RETREAT_MAX_SEC, retreatChased, retreatDir, retreatShouldContinue, retreatShouldStart, selectTeamPlan, SPREAD_STEP_FRAC, targetClassFactor } from './tactics';
 import { performBasicAttack } from './basicAttack';
 import type { TeamPlan, WingCount } from './tactics';
 import { applyDebuff, isImmune, mitigate } from './combat';
@@ -362,9 +362,6 @@ export class Sim implements SkillHost {
         // Hết RETREAT_MAX_SEC mà vẫn bị địch đuổi sát thì rút tiếp, nhưng tổng một lần rút <= RETREAT_CHASE_MAX_SEC (không chạy vòng vô tận)
         const chased = retreatChased(u, this.units) && nowSec < (u.retreatStartAt ?? u.retreatUntil) + RETREAT_CHASE_MAX_SEC;
         if ((nowSec < u.retreatUntil || chased) && d) return d;
-        // Hết giờ chạy hoặc đã nép xong mà máu còn thấp: đứng NGHỈ tối đa RETREAT_REST_SEC thay vì ra đánh lại ngay (vector 0 = đứng yên, vẫn đánh thường nếu mục tiêu trong tầm). Địch áp sát thì `d` khác null -> rút tiếp.
-        if (u.retreatRestUntil === undefined && retreatSettled(u, this.units)) u.retreatRestUntil = nowSec + RETREAT_REST_SEC;
-        if (u.retreatRestUntil !== undefined && nowSec < u.retreatRestUntil) return d ?? { x: 0, y: 0 };
       }
       u.retreatUntil = undefined;
       u.retreatRestUntil = undefined;
@@ -377,13 +374,6 @@ export class Sim implements SkillHost {
         u.retreatUntil = nowSec + RETREAT_MAX_SEC;
         u.retreatStartAt = nowSec;
         return d;
-      }
-      // Đã nép sẵn từ đầu (d null vì không còn lực kéo/đẩy): vào thẳng trạng thái NGHỈ (retreatUntil = giờ hiện tại nên nhánh "đang rút" ở tick sau chỉ còn xét nghỉ).
-      if (retreatSettled(u, this.units)) {
-        u.retreatUntil = nowSec;
-        u.retreatStartAt = nowSec;
-        u.retreatRestUntil = nowSec + RETREAT_REST_SEC;
-        return { x: 0, y: 0 };
       }
     }
     return null;

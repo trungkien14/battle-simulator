@@ -215,7 +215,7 @@ export default function App() {
         }
       }
 
-      // Trình diễn căng thẳng (chỉ trình diễn, không đổi kết quả): slow-mo = co dt đưa vào accumulator, số tick/kết quả giữ nguyên
+      // Trình diễn căng thẳng (chỉ trình diễn, không đổi kết quả): camera bám cặp cuối + nhạc dồn. Không còn slow-mo.
       updateTension(sim, dt);
       if (tension.focus && scaleRef.current > 0 && !dragRef.current && performance.now() - lastPanAt.current > 2000) {
         const target = clampCam(tension.focus.x - areaRef.current.w / scaleRef.current / 2);
@@ -225,7 +225,7 @@ export default function App() {
       sound.setBgmIntensity(tension.level);
 
       if (sim.phase === 'fighting') {
-        acc += dt * tension.timeScale;
+        acc += dt;
         while (acc >= DT) {
           sim.step(DT);
           acc -= DT;
