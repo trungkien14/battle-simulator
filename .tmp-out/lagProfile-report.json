@@ -1,0 +1,439 @@
+{
+  "generatedAt": "2026-12-04T15:14:19.694Z",
+  "opts": {
+    "sizes": [
+      100
+    ],
+    "comps": [
+      "mixed"
+    ],
+    "seeds": 2,
+    "maxSec": 25,
+    "events": true,
+    "near": true,
+    "warn": 4,
+    "bad": 10,
+    "probe": true,
+    "json": ".tmp-out/lagProfile-report.json",
+    "csv": ".tmp-out/lagProfile-scenarios.csv",
+    "noOut": false
+  },
+  "scenarios": [
+    {
+      "label": "100v100 mixed",
+      "size": 100,
+      "comp": "mixed",
+      "battles": 2,
+      "ticks": 1500,
+      "mean": 4.4326101999999965,
+      "p50": 4.0383999999999105,
+      "p95": 6.853900000000067,
+      "p99": 9.051899999999932,
+      "max": 32.17920000000004,
+      "overWarn": 51.666666666666664,
+      "overBad": 0.6,
+      "avgSec": 25,
+      "peakEvents": 193,
+      "peakAlive": 200,
+      "team0Wins": 0,
+      "team1Wins": 0,
+      "draws": 2,
+      "avgSurvivors": 133,
+      "battleResults": [
+        {
+          "seed": 7919,
+          "winner": null,
+          "durationSec": 25,
+          "ticks": 750,
+          "team0Alive": 83,
+          "team1Alive": 50,
+          "team0HpPct": 71.2,
+          "team1HpPct": 65.4,
+          "peakEvents": 164
+        },
+        {
+          "seed": 15838,
+          "winner": null,
+          "durationSec": 25,
+          "ticks": 750,
+          "team0Alive": 89,
+          "team1Alive": 44,
+          "team0HpPct": 76.1,
+          "team1HpPct": 61.3,
+          "peakEvents": 193
+        }
+      ]
+    }
+  ],
+  "attribution": [
+    {
+      "skillId": "kyurem_basic_aoe",
+      "n": 298,
+      "sum": 1374.9931999999994,
+      "max": 11.178899999999885
+    },
+    {
+      "skillId": "dodge",
+      "n": 311,
+      "sum": 1449.2096999999926,
+      "max": 12.52180000000044
+    },
+    {
+      "skillId": "muda_barrage",
+      "n": 341,
+      "sum": 1531.8657000000005,
+      "max": 11.178899999999885
+    },
+    {
+      "skillId": "dash",
+      "n": 289,
+      "sum": 1328.3557000000042,
+      "max": 9.972399999999652
+    },
+    {
+      "skillId": "mega_charging",
+      "n": 62,
+      "sum": 295.80539999999974,
+      "max": 9.458699999999908
+    },
+    {
+      "skillId": "whirlwind",
+      "n": 54,
+      "sum": 245.73900000000128,
+      "max": 7.358600000000479
+    },
+    {
+      "skillId": "earthquake",
+      "n": 48,
+      "sum": 227.31889999999999,
+      "max": 7.38130000000001
+    },
+    {
+      "skillId": "dragon_claw",
+      "n": 52,
+      "sum": 240.42890000000443,
+      "max": 7.292699999999968
+    },
+    {
+      "skillId": "ice_beam",
+      "n": 65,
+      "sum": 310.2650999999986,
+      "max": 12.52180000000044
+    },
+    {
+      "skillId": "sacred_fire",
+      "n": 20,
+      "sum": 86.00989999999967,
+      "max": 5.724799999999959
+    },
+    {
+      "skillId": "mega_evolution",
+      "n": 57,
+      "sum": 276.58670000000075,
+      "max": 12.52180000000044
+    },
+    {
+      "skillId": "time_stop",
+      "n": 30,
+      "sum": 130.8335000000004,
+      "max": 6.6246000000001
+    },
+    {
+      "skillId": "brave_bird",
+      "n": 37,
+      "sum": 174.55010000000243,
+      "max": 12.52180000000044
+    },
+    {
+      "skillId": "aeroblast",
+      "n": 44,
+      "sum": 194.49369999999885,
+      "max": 6.6246000000001
+    },
+    {
+      "skillId": "dragon_dance",
+      "n": 37,
+      "sum": 157.38859999999931,
+      "max": 7.1513999999997395
+    },
+    {
+      "skillId": "protect",
+      "n": 5,
+      "sum": 21.515300000000252,
+      "max": 6.100599999999758
+    },
+    {
+      "skillId": "resurrect",
+      "n": 11,
+      "sum": 49.68180000000166,
+      "max": 6.853900000000067
+    },
+    {
+      "skillId": "recover",
+      "n": 12,
+      "sum": 56.44239999999991,
+      "max": 6.601200000000063
+    },
+    {
+      "skillId": "road_roller",
+      "n": 19,
+      "sum": 84.60279999999989,
+      "max": 8.918800000000374
+    },
+    {
+      "skillId": "freeze_shock",
+      "n": 16,
+      "sum": 70.05039999999917,
+      "max": 6.41840000000002
+    },
+    {
+      "skillId": "muda_hit",
+      "n": 2,
+      "sum": 8.097700000000259,
+      "max": 4.195300000000316
+    },
+    {
+      "skillId": "rock_slide",
+      "n": 15,
+      "sum": 81.85469999999805,
+      "max": 8.918800000000374
+    },
+    {
+      "skillId": "wryyy_impact",
+      "n": 8,
+      "sum": 37.59880000000112,
+      "max": 6.898999999999887
+    },
+    {
+      "skillId": "dragon_ascent",
+      "n": 5,
+      "sum": 22.292999999999665,
+      "max": 6.028800000000047
+    },
+    {
+      "skillId": "teleport",
+      "n": 1,
+      "sum": 8.918800000000374,
+      "max": 8.918800000000374
+    },
+    {
+      "skillId": "meteor_impact",
+      "n": 2,
+      "sum": 11.531000000000404,
+      "max": 6.092399999999998
+    }
+  ],
+  "baseline": {
+    "n": 528,
+    "sum": 2295.7451999999953,
+    "max": 32.17920000000004
+  },
+  "probe": {
+    "worst": "100v100 mixed",
+    "totalStep": 6987.77520000003,
+    "ticks": 1500,
+    "overheadNs": 107.68366666666832,
+    "top": [
+      {
+        "name": "assassin.assassinApproachDir",
+        "calls": 58921,
+        "self": 1383.1310706762936,
+        "incl": 1389.4758999999603,
+        "maxSelf": 0.8784999999998035,
+        "maxTick": 3.05199999999968
+      },
+      {
+        "name": "dash.updateDash",
+        "calls": 213825,
+        "self": 786.3460399750599,
+        "incl": 854.5628999999853,
+        "maxSelf": 0.6625999999996566,
+        "maxTick": 1.8531000000020867
+      },
+      {
+        "name": "tactics.buildPeelCache",
+        "calls": 1500,
+        "self": 407.3913745000288,
+        "incl": 407.5529000000288,
+        "maxSelf": 3.6939000000002125,
+        "maxTick": 3.6939000000002125
+      },
+      {
+        "name": "Sim.separate",
+        "calls": 1500,
+        "self": 317.55107449998803,
+        "incl": 317.712599999988,
+        "maxSelf": 0.8046000000013009,
+        "maxTick": 0.8046000000013009
+      },
+      {
+        "name": "tactics.peelRetreatDir",
+        "calls": 190129,
+        "self": 297.68301214048466,
+        "incl": 318.15680000015163,
+        "maxSelf": 1.1207000000013068,
+        "maxTick": 1.2880000000113796
+      },
+      {
+        "name": "Sim.pickTarget",
+        "calls": 211956,
+        "self": 287.6096007487998,
+        "incl": 769.4005000003408,
+        "maxSelf": 0.6467000000020562,
+        "maxTick": 10.022400000219932
+      },
+      {
+        "name": "passives.computeAuraSlow",
+        "calls": 230982,
+        "self": 230.91521130557211,
+        "incl": 255.7881999995725,
+        "maxSelf": 4.092799999999443,
+        "maxTick": 4.352099999993698
+      },
+      {
+        "name": "assassin.neighborCount",
+        "calls": 72725,
+        "self": 216.98660534163653,
+        "incl": 224.81789999997,
+        "maxSelf": 0.7013999999999214,
+        "maxTick": 8.542399999938425
+      },
+      {
+        "name": "skill:whirlwind.tryCast",
+        "calls": 21876,
+        "self": 194.64641210799238,
+        "incl": 197.49519999998483,
+        "maxSelf": 0.4113999999990483,
+        "maxTick": 0.7481000000025233
+      },
+      {
+        "name": "assassin.isolationFactor",
+        "calls": 49817,
+        "self": 141.21142277754726,
+        "incl": 146.57589999988068,
+        "maxSelf": 0.5714000000007218,
+        "maxTick": 7.314699999951699
+      },
+      {
+        "name": "tactics.retreatDir",
+        "calls": 3471,
+        "self": 71.29462999302503,
+        "incl": 71.66840000002503,
+        "maxSelf": 0.33140000000094005,
+        "maxTick": 0.3844999999982974
+      },
+      {
+        "name": "Sim.collideObstacles",
+        "calls": 1500,
+        "self": 53.530474499963624,
+        "incl": 53.69199999996363,
+        "maxSelf": 0.37410000000090804,
+        "maxTick": 0.37410000000090804
+      },
+      {
+        "name": "dioMuda.updateDioMuda",
+        "calls": 238735,
+        "self": 38.58393983869216,
+        "incl": 71.62180000042099,
+        "maxSelf": 0.1989000000012311,
+        "maxTick": 0.2586999999930413
+      },
+      {
+        "name": "skills.castReadySkills",
+        "calls": 221597,
+        "self": 37.40512251767896,
+        "incl": 344.02939999986575,
+        "maxSelf": 0.30789999999979045,
+        "maxTick": 0.37480000001596636
+      },
+      {
+        "name": "tactics.allySpreadPush",
+        "calls": 22671,
+        "self": 33.507103592919236,
+        "incl": 35.948399999919275,
+        "maxSelf": 0.24580000000059954,
+        "maxTick": 0.4543000000012398
+      },
+      {
+        "name": "skill:rock_slide.tryCast",
+        "calls": 2724,
+        "self": 32.26106969189539,
+        "incl": 34.56719999990855,
+        "maxSelf": 0.4783000000006723,
+        "maxTick": 0.5997000000006665
+      },
+      {
+        "name": "Sim.updateRetreat",
+        "calls": 211956,
+        "self": 30.27160074799243,
+        "incl": 152.65800000005038,
+        "maxSelf": 0.15320000000065193,
+        "maxTick": 0.18720000001849257
+      },
+      {
+        "name": "megaEvolution.updateMegaEvolution",
+        "calls": 230982,
+        "self": 24.3440113062421,
+        "incl": 49.21700000024248,
+        "maxSelf": 0.3225000000002183,
+        "maxTick": 0.34170000000267464
+      },
+      {
+        "name": "tactics.targetClassFactor",
+        "calls": 200096,
+        "self": 22.287829034986313,
+        "incl": 247.1192000002693,
+        "maxSelf": 0.3078000000004977,
+        "maxTick": 1.8313999999154476
+      },
+      {
+        "name": "Sim.enemyCrowdPush",
+        "calls": 22671,
+        "self": 18.898503593157045,
+        "incl": 21.339800000157084,
+        "maxSelf": 0.606499999999869,
+        "maxTick": 0.6810999999979686
+      },
+      {
+        "name": "Sim.rebuildGrids",
+        "calls": 1500,
+        "self": 18.87487449995266,
+        "incl": 19.036399999952664,
+        "maxSelf": 0.34360000000015134,
+        "maxTick": 0.34360000000015134
+      },
+      {
+        "name": "tactics.pincerWings",
+        "calls": 1275,
+        "self": 14.851003325006346,
+        "incl": 14.988300000006348,
+        "maxSelf": 0.09000000000014552,
+        "maxTick": 0.10069999999905122
+      },
+      {
+        "name": "basicAttack.performBasicAttack",
+        "calls": 1964,
+        "self": 14.531009278609655,
+        "incl": 22.53509999997823,
+        "maxSelf": 0.2271999999993568,
+        "maxTick": 0.22890000000188593
+      },
+      {
+        "name": "skill:dragon_claw.tryCast",
+        "calls": 908,
+        "self": 13.431923230592135,
+        "incl": 15.96589999995831,
+        "maxSelf": 0.16779999999926076,
+        "maxTick": 0.16779999999926076
+      },
+      {
+        "name": "tactics.peelTargetCached",
+        "calls": 211956,
+        "self": 12.688400747651336,
+        "incl": 35.512599999651684,
+        "maxSelf": 0.33289999999942665,
+        "maxTick": 0.35139999999591964
+      }
+    ]
+  }
+}

@@ -170,12 +170,17 @@ export interface Unit {
   retreatRestUntil?: number; // đã nép xong và đang đứng NGHỈ hồi phục đến mốc này (giây sim); undefined = chưa nghỉ
   kyuremDrRemaining?: number; // thời gian còn lại (giây) của hiệu ứng giảm 20% sát thương nhận vào từ đòn đánh thường AoE của Black Kyurem
   auraSlow?: number; // hệ số làm chậm tốc đánh & tốc chạy từ aura địch (vd Black Kyurem, 0..1)
+  bushId?: number; // id cụm bụi cỏ đang đứng trong (undefined = ngoài bụi), cập nhật O(1) đầu mỗi tick
+  revealUntil?: number; // mốc (giây sim) hết bị lộ sau khi đánh thường hoặc tung chiêu từ trong bụi
+  ambushBushId?: number; // B21: id cụm bụi được ghim khi đội đang ở kế hoạch 'ambush' (cache, không tính lại mỗi tick)
 }
 
 // Sân nằm ngang: team 0 (xanh) bên trái, team 1 (đỏ) bên phải, dải đường giữa là vùng cấm đặt quân.
+// `h` = chiều cao THẾ GIỚI (sim); `viewH` = chiều cao khung nhìn (đơn vị thế giới) luôn vừa khít chiều cao màn hình -> scale = cao màn hình / viewH (cỡ sprite giữ như cũ). h > viewH thì App cuộn dọc bằng camera camY.
 export const WORLD = {
   w: 1600,
-  h: 360,
+  h: 720, // chữ nhật 1600x720 (~2.2:1 như màn điện thoại landscape) để zoom ra tối đa fit khít màn hình (Phiên 242, trước là 1600 vuông); mapgen.ts có hằng H RIÊNG phải đổi cùng
+  viewH: 360,
   wallX: 800, // tâm dải giữa
   wallW: 56, // bề rộng dải giữa
 };

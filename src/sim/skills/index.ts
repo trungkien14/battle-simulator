@@ -1,3 +1,4 @@
+import { BUSH_REVEAL_SEC } from '../bush';
 import type { Unit } from '../types';
 import { aeroblast } from './aeroblast';
 import { resolveBeam } from './beam';
@@ -62,7 +63,10 @@ export function castReadySkills(host: SkillHost, u: Unit, nowSec: number) {
     if (sk.id === 'dash') continue;
     if (u.mana >= sk.manaCost && (u.skillCds?.[sk.id] ?? 0) <= 0) {
       const mod = BY_ID.get(sk.id);
-      if (mod && mod.tryCast(host, u, sk, nowSec)) break;
+      if (mod && mod.tryCast(host, u, sk, nowSec)) {
+        u.revealUntil = Math.max(u.revealUntil ?? 0, nowSec + BUSH_REVEAL_SEC);
+        break;
+      }
     }
   }
 }
@@ -73,6 +77,7 @@ export function castReadySkills(host: SkillHost, u: Unit, nowSec: number) {
 export function resolveChargedSkill(host: SkillHost, u: Unit, nowSec: number) {
   const cs = u.chargingSkill;
   if (!cs) return;
+  u.revealUntil = Math.max(u.revealUntil ?? 0, nowSec + BUSH_REVEAL_SEC);
   const mod = BY_ID.get(cs.skillId);
   if (mod?.resolve) mod.resolve(host, u, cs, nowSec);
   else resolveBeam(host, u, cs, nowSec);

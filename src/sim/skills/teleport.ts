@@ -57,16 +57,25 @@ export const teleport: SkillModule = {
   id: 'teleport',
   tryCast(host: SkillHost, caster: Unit, sk: SkillDef, nowSec: number): boolean {
     if (caster.hp < caster.maxHp * MIN_HP_FRAC) return false;
-    const near = host.nearestEnemy(caster);
-    if (!near) return false;
+    const visible = host.visibleEnemies(caster, nowSec);
+    if (visible.length < 1) return false;
+    let near = visible[0];
+    let nearD = Math.hypot(near.x - caster.x, near.y - caster.y);
+    for (let i = 1; i < visible.length; i++) {
+      const d = Math.hypot(visible[i].x - caster.x, visible[i].y - caster.y);
+      if (d < nearD) {
+        nearD = d;
+        near = visible[i];
+      }
+    }
     const busyReach = caster.stats.attackRange + (caster.size + near.size) / 2 + BUSY_MARGIN;
-    if (Math.hypot(near.x - caster.x, near.y - caster.y) <= busyReach) return false;
+    if (nearD <= busyReach) return false;
 
     let best: Unit | null = null;
     let bestSpot: { x: number; y: number } | null = null;
     let bestScore = Infinity;
-    for (const e of host.units) {
-      if (!e.alive || e.team === caster.team || isImmune(e, nowSec)) continue;
+    for (const e of visible) {
+      if (isImmune(e, nowSec)) continue;
       const d = Math.hypot(e.x - caster.x, e.y - caster.y);
       if (d > sk.range) continue;
       const reach = caster.stats.attackRange + (caster.size + e.size) / 2;

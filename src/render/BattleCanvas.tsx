@@ -1,6 +1,9 @@
 import React, { useMemo } from 'react';
-import { Canvas, Circle, Group, Line, Path, Picture, Rect, Skia, vec } from '@shopify/react-native-skia';
+import { Canvas, Circle, FilterMode, Group, Image as SkiaImage, Line, MipmapMode, Path, Picture, Rect, Skia, vec } from '@shopify/react-native-skia';
+import type { SkImage, SkPicture } from '@shopify/react-native-skia';
 import { mulberry32 } from '../sim/rng';
+import type { Bush } from '../sim/bush';
+import type { TerrainBlob } from '../sim/terrain';
 import { Sim } from '../sim/sim';
 import { WORLD } from '../sim/types';
 import type { Unit } from '../sim/types';
@@ -10,7 +13,16 @@ import { buildUnitLayer, hpColor } from './unitLayer';
 import { castMaxAge, renderCastVfx, visibleCasts } from './vfx';
 import { buildVfxLayer, isImperativeVfx } from './vfx/imperative';
 import { MeteorVfx } from './vfx/meteor';
+import { buildPlanLayer } from './planOverlay';
 import type { RenderSprite } from './sprites';
+import {
+  ROCK_ATLAS_BASE64,
+  ROCK_ATLAS_COLS,
+  ROCK_ATLAS_ROWS,
+  ROCK_CELL_BOUNDS,
+  ROCK_CELL_H,
+  ROCK_CELL_W,
+} from './spriteData/rockSheets';
 
 const TILE = 20; // ô sàn kiểu pixel (đơn vị thế giới)
 const TEAM_COLOR = ['#3b82f6', '#ef4444'];
@@ -174,107 +186,293 @@ interface Props {
   sim: Sim;
   width: number; // kích thước khung nhìn (px) = cả màn hình
   height: number;
-  scale: number; // px trên 1 đơn vị thế giới (= height / WORLD.h)
+  scaleRef: React.MutableRefObject<number>; // px trên 1 đơn vị thế giới (= height / WORLD.viewH * zoom), đọc mỗi lần vẽ vì zoom 2 ngón đổi mà App không render lại
   camRef: React.MutableRefObject<number>; // mép trái khung nhìn (toạ độ thế giới), đọc mỗi lần vẽ
+  camYRef: React.MutableRefObject<number>; // mép trên khung nhìn (toạ độ thế giới), đọc mỗi lần vẽ
 }
 
-const ROCK_C = 24; // tâm sprite đá trong picture (picture rộng 48)
+const ROCK_CX = ROCK_CELL_W / 2; // tâm ngang sprite đá trong picture
+const ROCK_CY = ROCK_CELL_H * 0.58; // tâm dọc (hơi thấp để khớp chân đá)
 const ROCK_BASE_R = 16; // bán kính va chạm mà sprite gốc ứng với (scale = o.r / 16)
+const ROCK_DRAW_SCALE = 0.72; // thu gọn 64×48 về ~46×35 đơn vị thế giới cho vừa vòng va chạm r=16
+
+let _rockAtlasImg: ReturnType<typeof Skia.Image.MakeImageFromEncoded> | undefined;
+function getRockAtlas() {
+  if (_rockAtlasImg !== undefined) return _rockAtlasImg;
+  try {
+    const data = Skia.Data.fromBase64(ROCK_ATLAS_BASE64);
+    _rockAtlasImg = Skia.Image.MakeImageFromEncoded(data);
+  } catch {
+    _rockAtlasImg = null;
+  }
+  return _rockAtlasImg;
+}
+
+/** Tính vị trí vẽ sprite đá (cắt đúng thân chính để bỏ pixel nhiễu ở mép ô atlas). */
+function rockSpriteLayout(
+  row: number,
+  col: number,
+  drawW: number,
+  drawH: number,
+  centerX: number,
+  centerY: number
+) {
+  const [minX, minY, maxX, maxY] = ROCK_CELL_BOUNDS[row]?.[col] ?? [0, 0, ROCK_CELL_W - 1, ROCK_CELL_H - 1];
+  const sx = drawW / ROCK_CELL_W;
+  const sy = drawH / ROCK_CELL_H;
+  const cellW = maxX - minX + 1;
+  const cellH = maxY - minY + 1;
+  const visW = cellW * sx;
+  const visH = cellH * sy;
+  return {
+    src: Skia.XYWHRect(col * ROCK_CELL_W + minX, row * ROCK_CELL_H + minY, cellW, cellH),
+    dst: Skia.XYWHRect(centerX - visW / 2, centerY - visH / 2, visW, visH),
+  };
+}
 
 /**
- * Tảng đá pixel-art có khối: chia vài mặt phẳng (facet) sáng ở trên-trái, tối ở dưới-phải, viền theo hướng sáng,
- * vết nứt, rêu trên đỉnh, đá cuội nhỏ, cỏ che chân và bóng đất. 5 biến thể (hình dạng/facet khác nhau theo seed)
- * dựng sẵn thành SkPicture, lúc vẽ chỉ phát lại + scale nên không tốn thêm node mỗi khung.
+ * Dựng 14 biến thể đá cùng màu (`colorIdx` trong 0..5) từ atlas `rockSheets.ts` thành SkPicture.
+ * Nếu giải mã atlas thất bại thì rơi về đá pixel vẽ tay dự phòng.
  */
-function buildRocks() {
+function buildRocks(colorIdx: number) {
+  const atlas = getRockAtlas();
+  const col = ((colorIdx % ROCK_ATLAS_COLS) + ROCK_ATLAS_COLS) % ROCK_ATLAS_COLS;
+  if (atlas) {
+    return Array.from({ length: ROCK_ATLAS_ROWS }, (_, row) => {
+      const rec = Skia.PictureRecorder();
+      const canvas = rec.beginRecording(Skia.XYWHRect(-4, -4, ROCK_CELL_W + 8, ROCK_CELL_H + 8));
+      const layout = rockSpriteLayout(row, col, ROCK_CELL_W, ROCK_CELL_H, ROCK_CX, ROCK_CELL_H * 0.5);
+      const paint = Skia.Paint();
+      paint.setAntiAlias(false);
+      canvas.drawImageRect(atlas, layout.src, layout.dst, paint);
+      return rec.finishRecordingAsPicture();
+    });
+  }
   const tones = ['#4a4a46', '#5f5f5a', '#777771', '#8f8f88', '#aaa9a0'];
   return [0, 1, 2, 3, 4].map((v) =>
     record((r: RectFn) => {
       const rng = mulberry32(300 + v * 17);
-      const P = 2; // 1 ô pixel = 2 đơn vị thế giới (cùng cỡ chi tiết với nền)
+      const P = 2;
       const rx = 7.6 + rng() * 0.9;
       const ry = 6.0 + rng() * 1.0;
-      const ph1 = rng() * 6.28;
-      const ph2 = rng() * 6.28;
-      const cy0 = -1; // thân đá lệch lên 1 ô, chừa chỗ cho bóng
-      // 2 mặt phẳng cắt ngẫu nhiên: mỗi bên mặt phẳng sáng/tối hơn một chút -> cảm giác đá có khối, có cạnh
-      const planes = [0, 1].map(() => {
-        const a = rng() * Math.PI * 2;
-        return { cx: Math.cos(a), cy: Math.sin(a), off: (rng() - 0.5) * 4 };
-      });
+      const cy0 = -1;
       const cell = (i: number, j: number, w: number, h: number, c: string) =>
-        r(ROCK_C + i * P, ROCK_C + j * P, w * P, h * P, c);
-      const isIn = (i: number, j: number) => {
-        const x = i / rx;
-        const y = (j - cy0) / ry;
-        if (y > 0.8) return false; // đáy phẳng như đá nằm trên đất
-        const th = Math.atan2(y, x);
-        const rad = 1 + 0.06 * Math.sin(3 * th + ph1) + 0.04 * Math.sin(2 * th + ph2);
-        return x * x + y * y < rad * rad;
-      };
-      const jb = Math.round(cy0 + ry * 0.8); // hàng đáy
-
-      // bóng đất: 2 hàng, lệch phải-xuống (ánh sáng từ trên-trái)
-      [1.0, 0.7].forEach((k, n) => {
-        const half = Math.round(rx * k);
-        cell(-half + 1, jb + n, half * 2, 1, '#0000002e');
-      });
-
-      // thân đá
-      for (let j = -10; j <= 9; j++) {
-        for (let i = -10; i <= 10; i++) {
-          if (!isIn(i, j)) continue;
-          const edge = !isIn(i - 1, j) || !isIn(i + 1, j) || !isIn(i, j - 1) || !isIn(i, j + 1);
-          const x = i / rx;
-          const y = (j - cy0) / ry;
-          let lit = -(x * 0.55 + y * 0.75) + (rng() - 0.5) * 0.16;
-          for (const p of planes) lit += i * p.cx + j * p.cy - p.off > 0 ? 0.2 : -0.12;
-          const mossN = Math.sin(i * 0.8 + ph1) * Math.sin(j * 1.1 + ph2);
-          let c: string;
-          if (edge) c = lit > 0.1 ? '#5c5c56' : lit > -0.4 ? '#3c3c38' : '#2b2b28'; // viền theo hướng sáng: phía sáng nhạt, phía tối đậm
-          else if (y < -0.25 && mossN > 0.55) c = lit > 0.2 ? '#6a9a48' : '#4f7d3a';
-          else c = tones[lit > 0.7 ? 4 : lit > 0.25 ? 3 : lit > -0.2 ? 2 : lit > -0.65 ? 1 : 0];
-          cell(i, j, 1, 1, c);
-        }
-      }
-
-      // 1 vết nứt đi chéo xuống + vài đốm sáng/tối
-      {
-        let i = Math.round((rng() - 0.5) * rx * 0.8);
-        let j = Math.round(cy0 - ry * 0.35);
-        const dir = rng() < 0.5 ? -1 : 1;
-        for (let s = 0; s < 6; s++) {
-          if (isIn(i, j) && isIn(i - 1, j) && isIn(i + 1, j) && isIn(i, j + 1)) cell(i, j, 1, 1, '#2f2f2b');
-          if (rng() < 0.45) i += dir;
-          j += 1;
-        }
-      }
-      for (let k = 0; k < 5; k++) {
-        const i = Math.round((rng() - 0.5) * rx * 1.5);
-        const j = Math.round(cy0 + (rng() - 0.5) * ry * 1.3);
-        if (!isIn(i, j) || !isIn(i - 1, j) || !isIn(i + 1, j) || !isIn(i, j - 1) || !isIn(i, j + 1)) continue;
-        cell(i, j, 1, 1, i / rx + (j - cy0) / ry < 0 ? '#c4c4bb' : '#3f3f3b');
-      }
-
-      // đá cuội nhỏ cạnh chân (đổi bên theo biến thể) và vài cọng cỏ che chân đá
-      const pi = v % 2 === 0 ? -Math.round(rx) - 2 : Math.round(rx) + 1;
-      cell(pi, jb - 1, 2, 1, '#8d8d86');
-      cell(pi, jb, 2, 1, '#5f5f5a');
-      for (let k = 0; k < 4; k++) {
-        const i = Math.round((rng() - 0.5) * rx * 1.9);
-        cell(i, jb, 1, 1, '#3d7d22');
-        cell(i, jb - 1, 1, 1, '#4aa83c');
-      }
+        r(ROCK_CX + i * P, ROCK_CY + j * P, w * P, h * P, c);
+      for (let j = -7; j <= 6; j++)
+        for (let i = -8; i <= 8; i++)
+          if ((i / rx) ** 2 + ((j - cy0) / ry) ** 2 < 1)
+            cell(i, j, 1, 1, tones[Math.min(4, Math.max(0, Math.floor((1 - (i / rx + (j - cy0) / ry) * 0.4) * 2.5)))]);
     })
   );
 }
 
-export function BattleCanvas({ sim, width, height, scale, camRef, pickedRef }: Props) {
-  useRedraw(); // tự vẽ lại khi App gọi notifyRedraw (vuốt camera, tick sim)
+/** Ghi các cụm bụi cỏ chiến thuật (B20) thành 1 SkPicture nền; chỉ ghi lại khi `sim.bushVersion` đổi. */
+function buildBushes(bushes: readonly Bush[]) {
+  return record((r) => {
+    const P = 2;
+    const snap = (v: number) => Math.round(v / P) * P;
+
+    for (const b of bushes) {
+      const rng = mulberry32(b.id * 97 + 13);
+      const bx = snap(b.x);
+      const by = snap(b.y);
+      const phase1 = rng() * Math.PI * 2;
+      const phase2 = rng() * Math.PI * 2;
+
+      // 1. Bóng đổ nhẹ phía dưới + thảm cỏ nền hữu cơ để giữ ranh giới chiến thuật rõ ràng
+      const bedR = b.r - 2;
+      for (let dy = -bedR; dy <= bedR + P; dy += P) {
+        for (let dx = -bedR; dx <= bedR; dx += P) {
+          const ang = Math.atan2(dy, dx);
+          const wobble = Math.sin(ang * 5 + phase1) * 3.5 + Math.cos(ang * 3 + phase2) * 2.5;
+          const dist = Math.hypot(dx, dy);
+          if (dist > bedR + wobble) {
+            if (dy > bedR * 0.35 && dist <= bedR + wobble + P * 1.4 && rng() < 0.75) {
+              r(bx + dx, by + dy, P, P, '#00000024');
+            }
+            continue;
+          }
+          const edge = dist > bedR + wobble - P * 1.8;
+          const c = edge ? '#21591d' : rng() < 0.35 ? '#286921' : '#2f7827';
+          r(bx + dx, by + dy, P, P, c);
+        }
+      }
+
+      // 2. Sinh các cụm ngọn cỏ phân bố đều (sqrt) + viền mềm, sắp xếp từ trên xuống dưới
+      const tufts: { tx: number; ty: number; scale: number; lit: number }[] = [];
+      const count = Math.round(b.r * 0.62);
+      for (let i = 0; i < count; i++) {
+        const ang = rng() * Math.PI * 2;
+        const rad = Math.sqrt(rng()) * (b.r * 0.86);
+        const tx = snap(bx + Math.cos(ang) * rad);
+        const ty = snap(by + Math.sin(ang) * rad + 2);
+        const lit = -(Math.cos(ang) * 0.4 + Math.sin(ang) * 0.6) + (rng() - 0.5) * 0.4;
+        tufts.push({ tx, ty, scale: 0.75 + rng() * 0.45, lit });
+      }
+      tufts.sort((a, c) => a.ty - c.ty);
+
+      // 3. Vẽ từng cụm cỏ pixel (4-6 ngọn xòe nhẹ, gốc tối -> thân xanh -> ngọn sáng)
+      for (const t of tufts) {
+        const blades = 4 + Math.floor(rng() * 3);
+        const spread = (blades - 1) * P;
+        for (let bi = 0; bi < blades; bi++) {
+          const ox = snap(-spread / 2 + bi * P * (0.9 + rng() * 0.3));
+          const lean = ox < 0 ? -1 : ox > 0 ? 1 : rng() < 0.5 ? -1 : 1;
+          const centerBoost = 1 - Math.abs(bi - (blades - 1) / 2) / blades;
+          const steps = Math.max(3, Math.round((3.2 + centerBoost * 2.4 + rng() * 1.4) * t.scale));
+          const isBack = bi % 2 === 0 && rng() < 0.45;
+
+          let px = t.tx + ox;
+          for (let s = 0; s < steps; s++) {
+            const py = t.ty - s * P;
+            if (s >= 2 && (s === steps - 1 || rng() < 0.45)) px += lean * P;
+            let c: string;
+            if (s === 0) c = '#1b4a17';
+            else if (isBack && s < steps - 1) c = s === 1 ? '#21591d' : '#286c22';
+            else if (s === steps - 1) c = t.lit > 0.15 || rng() < 0.35 ? '#72c949' : '#52b33c';
+            else if (s === steps - 2 && t.lit > -0.1) c = '#4aa638';
+            else c = rng() < 0.4 ? '#388e2d' : '#2e7b26';
+            r(px, py, P, P, c);
+          }
+        }
+      }
+    }
+  });
+}
+
+/**
+ * Ghi địa hình không thể đi qua (núi, sông/hồ; terrain.ts) thành 1 SkPicture nền; chỉ ghi lại khi `sim.terrainVersion` đổi.
+ * Nước vẫn vẽ bằng lưới ô 4px; núi/đá địa hình dùng sprite từ atlas (`rockSheets.ts`) cùng màu `colorIdx` nhưng random hình dạng theo từng khối tròn.
+ */
+function buildTerrain(blobs: readonly TerrainBlob[], colorIdx: number) {
+  const atlas = getRockAtlas();
+  const rec = Skia.PictureRecorder();
+  const canvas = rec.beginRecording(Skia.XYWHRect(0, 0, WORLD.w, WORLD.h));
+  const paint = Skia.Paint();
+  paint.setAntiAlias(false);
+  const r: RectFn = (x, y, w, h, color) => {
+    paint.setColor(Skia.Color(color));
+    canvas.drawRect(Skia.XYWHRect(x, y, w, h), paint);
+  };
+
+  const P = 4;
+  const cols = Math.ceil(WORLD.w / P);
+  const rows = Math.ceil(WORLD.h / P);
+  const kind = new Uint8Array(cols * rows); // 0 trống, 1 nước, 2 núi
+  const hgt = new Float32Array(cols * rows);
+  for (const b of blobs) {
+    const k = b.kind === 'water' ? 1 : 2;
+    if (atlas && k === 2) continue; // núi vẽ bằng sprite phía dưới (đè lên nước)
+    const x0 = Math.max(0, Math.floor((b.x - b.r) / P));
+    const x1 = Math.min(cols - 1, Math.floor((b.x + b.r) / P));
+    const y0 = Math.max(0, Math.floor((b.y - b.r) / P));
+    const y1 = Math.min(rows - 1, Math.floor((b.y + b.r) / P));
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const d = Math.hypot((cx + 0.5) * P - b.x, (cy + 0.5) * P - b.y);
+        if (d >= b.r) continue;
+        const h = 1 - d / b.r;
+        const i = cy * cols + cx;
+        if (kind[i] === 2 && k === 1) continue;
+        if (kind[i] === 1 && k === 2) {
+          kind[i] = 2;
+          hgt[i] = h;
+        } else if (kind[i] === 0 || h > hgt[i]) {
+          kind[i] = k;
+          hgt[i] = h;
+        }
+      }
+    }
+  }
+  const at = (cx: number, cy: number) => (cx < 0 || cy < 0 || cx >= cols || cy >= rows ? 0 : kind[cy * cols + cx]);
+  const hAt = (cx: number, cy: number, k: number) => (at(cx, cy) === k ? hgt[cy * cols + cx] : 0);
+  const SNOW = ['#cbd5e1', '#e8eef5', '#ffffff'];
+  const HIGH = ['#7d776b', '#a8a296', '#c9c4b8'];
+  const MID = ['#5f594f', '#807a6d', '#9a9488'];
+  const LOW = ['#4a453d', '#665f54', '#7a7468'];
+  for (let cy = 0; cy < rows; cy++) {
+    for (let cx = 0; cx < cols; cx++) {
+      const k = kind[cy * cols + cx];
+      const x = cx * P;
+      const y = cy * P;
+      if (k === 0) {
+        if (!atlas && at(cx - 1, cy - 1) === 2) r(x, y, P, P, '#00000026');
+        continue;
+      }
+      const h = hgt[cy * cols + cx];
+      const edge = at(cx - 1, cy) !== k || at(cx + 1, cy) !== k || at(cx, cy - 1) !== k || at(cx, cy + 1) !== k;
+      const hash = (((cx * 73856093) ^ (cy * 19349663)) >>> 0) % 100;
+      if (k === 1) {
+        let c: string;
+        if (edge) c = '#245a96';
+        else if (hash < 7) c = '#7cb8ea';
+        else c = h > 0.5 ? '#2a62a8' : '#3a7fc4';
+        r(x, y, P, P, c);
+      } else {
+        if (edge) {
+          r(x, y, P, P, '#2f2b26');
+          continue;
+        }
+        const light = hAt(cx - 1, cy - 1, 2) - hAt(cx + 1, cy + 1, 2);
+        const s = light > 0.06 ? 2 : light < -0.06 ? 0 : 1;
+        const pal = h > 0.72 ? SNOW : h > 0.5 ? HIGH : h > 0.28 ? MID : LOW;
+        r(x, y, P, P, pal[s]);
+      }
+    }
+  }
+
+  if (atlas) {
+    const col = ((colorIdx % ROCK_ATLAS_COLS) + ROCK_ATLAS_COLS) % ROCK_ATLAS_COLS;
+    const mountains = blobs.filter((b) => b.kind === 'mountain').sort((a, b) => a.y - b.y);
+    const spritePaint = Skia.Paint();
+    spritePaint.setAntiAlias(false);
+    for (const b of mountains) {
+      const seed = (Math.round(b.x * 13) ^ Math.round(b.y * 37) ^ Math.round(b.r * 53)) >>> 0;
+      const rng = mulberry32(seed + 11);
+      const row = Math.floor(rng() * ROCK_ATLAS_ROWS);
+      const dw = b.r * 2.45;
+      const dh = b.r * 1.9;
+      const layout = rockSpriteLayout(row, col, dw, dh, b.x, b.y - dh * 0.04);
+      canvas.drawImageRect(atlas, layout.src, layout.dst, spritePaint);
+    }
+  }
+  return rec.finishRecordingAsPicture();
+}
+
+/** Raster hóa SkPicture tĩnh (bụi cỏ, địa hình, nền) ra SkImage 1 lần để tránh replay hàng chục nghìn lệnh drawRect mỗi khung. */
+function rasterizePicture(pic: SkPicture, w = WORLD.w, h = WORLD.h): SkImage | null {
+  try {
+    const surface = Skia.Surface.MakeOffscreen(w, h);
+    if (!surface) return null;
+    const canvas = surface.getCanvas();
+    canvas.clear(Skia.Color(0));
+    canvas.drawPicture(pic);
+    surface.flush();
+    const snap = surface.makeImageSnapshot();
+    // Ảnh snapshot của surface offscreen là texture GPU thuộc context riêng; Canvas chính có thể vẽ ra rỗng.
+    // Chuyển sang ảnh raster (không phụ thuộc context) để chắc chắn hiển thị.
+    return snap.makeNonTextureImage();
+  } catch {
+    return null;
+  }
+}
+
+export function BattleCanvas({ sim, width, height, scaleRef, camRef, camYRef, pickedRef }: Props) {
+  useRedraw(); // tự vẽ lại khi App gọi notifyRedraw (vuốt camera, zoom, tick sim)
+  const scale = scaleRef.current;
   const background = useMemo(buildBackground, []);
+  const bushPic = useMemo(() => buildBushes(sim.bushes), [sim.bushVersion]);
+  const bushImg = useMemo(() => rasterizePicture(bushPic), [bushPic]);
+  const rockColor = useMemo(() => Math.floor(mulberry32(sim.terrainVersion + 17)() * ROCK_ATLAS_COLS), [sim.terrainVersion]);
+  const terrainPic = useMemo(() => buildTerrain(sim.terrain.blobs, rockColor), [sim.terrainVersion, rockColor]);
+  const terrainImg = useMemo(
+    () => (sim.terrain.blobs.length > 0 ? rasterizePicture(terrainPic) : null),
+    [terrainPic, sim.terrain.blobs.length]
+  );
   const wall = useMemo(buildWall, []);
-  const rocks = useMemo(buildRocks, []);
+  const rocks = useMemo(() => buildRocks(rockColor), [rockColor]);
   const camX = camRef.current;
+  const camY = camYRef.current;
   const now = performance.now() / 1000; // đồng hồ animation (chỉ để vẽ, không ảnh hưởng sim)
   if (sim.units.length === 0) resetSpriteAnim();
   // Culling: chỉ dựng node Skia cho thứ nằm trong khung nhìn (cộng lề). Camera chỉ thấy ~1/2 bề ngang map.
@@ -285,15 +483,29 @@ export function BattleCanvas({ sim, width, height, scale, camRef, pickedRef }: P
   // VFX nhóm vẽ trực tiếp (Muda của Dio...) gom vào 1 Picture; phần còn lại vẫn là node khai báo bên dưới
   const casts = visibleCasts(sim, viewL, viewR);
   const vfxPic = buildVfxLayer(casts, sim.tick / 30);
+  // Lớp hiển thị kế hoạch đội (B16, chỉ đọc sim): dải Y yếu + mũi tên; null khi tắt công tắc hoặc chưa đội nào có kế hoạch
+  const planPic = buildPlanLayer(sim, now);
 
   return (
     <Canvas style={{ width, height }}>
-      {/* translateX tính theo đơn vị thế giới (áp sau scale) -> màn hình x = (wx - camX) * scale */}
-      <Group transform={[{ scale }, { translateX: -camX }]}>
+      {/* translate tính theo đơn vị thế giới (áp sau scale) -> màn hình x = (wx - camX) * scale, y = (wy - camY) * scale */}
+      <Group transform={[{ scale }, { translateX: -camX }, { translateY: -camY }]}>
         <Picture picture={background} />
+        {bushImg ? (
+          <SkiaImage image={bushImg} x={0} y={0} width={WORLD.w} height={WORLD.h} sampling={{ filter: FilterMode.Nearest, mipmap: MipmapMode.None }} />
+        ) : (
+          <Picture picture={bushPic} />
+        )}
+        {sim.terrain.blobs.length > 0 &&
+          (terrainImg ? (
+            <SkiaImage image={terrainImg} x={0} y={0} width={WORLD.w} height={WORLD.h} sampling={{ filter: FilterMode.Nearest, mipmap: MipmapMode.None }} />
+          ) : (
+            <Picture picture={terrainPic} />
+          ))}
         {sim.wallActive && <Picture picture={wall} />}
         {/* Chướng ngại vật ngẫu nhiên: vòng đỏ cảnh báo 0.6s rồi tảng đá pixel, mờ dần 1s cuối (chỉ dựng node khi nằm trong khung nhìn) */}
         {sim.obstacles.map((o) => {
+          if (o.id < 0) return null; // id âm = địa hình, đã vẽ trong terrainPic
           if (o.x + o.r + 10 < viewL || o.x - o.r - 10 > viewR) return null;
           const t = sim.tick / 30;
           const r = o.r;
@@ -308,14 +520,15 @@ export function BattleCanvas({ sim, width, height, scale, camRef, pickedRef }: P
           }
           const fade = Math.min(1, Math.max(0, o.expireAt - t));
           const pop = Math.min(1, Math.max(0, (t - o.solidAt) / 0.25)); // nảy lên nhẹ khi vừa cứng
-          const k = (r / ROCK_BASE_R) * (0.75 + 0.25 * (1 - (1 - pop) * (1 - pop)));
+          const k = (r / ROCK_BASE_R) * ROCK_DRAW_SCALE * (0.75 + 0.25 * (1 - (1 - pop) * (1 - pop)));
+          const shapeIdx = ((o.id * 2654435761) >>> 0) % rocks.length;
           return (
             <Group
               key={`ob-${o.id}`}
               opacity={fade}
-              transform={[{ translateX: o.x }, { translateY: o.y }, { scale: k }, { translateX: -ROCK_C }, { translateY: -ROCK_C }]}
+              transform={[{ translateX: o.x }, { translateY: o.y }, { scale: k }, { translateX: -ROCK_CX }, { translateY: -ROCK_CY }]}
             >
-              <Picture picture={rocks[o.id % rocks.length]} />
+              <Picture picture={rocks[shapeIdx]} />
             </Group>
           );
         })}
@@ -383,6 +596,7 @@ export function BattleCanvas({ sim, width, height, scale, camRef, pickedRef }: P
             </Group>
           );
         })}
+        {planPic && <Picture picture={planPic} />}
         <Picture picture={layer.picture} />
         {sim.units.map((u) => {
           const s = u.size;

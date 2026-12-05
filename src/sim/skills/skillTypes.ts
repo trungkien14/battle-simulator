@@ -18,6 +18,8 @@ export interface SkillHost {
   knockback(tgt: Unit, ux: number, uy: number, dist: number, nowSec: number): void;
   killUnit(target: Unit, time: number): void;
   nearestEnemy(u: Unit): Unit | null;
+  /** Danh sách địch còn sống mà `u` nhìn thấy được (tính bụi cỏ `canSee`). */
+  visibleEnemies(u: Unit, nowSec: number): Unit[];
   obstacleCount(): number;
   addObstacle(o: Omit<Obstacle, 'id'>): void;
   timeStop?: TimeStopState;

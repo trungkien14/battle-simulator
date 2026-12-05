@@ -1,10 +1,12 @@
 import { PaintStyle, Skia } from '@shopify/react-native-skia';
 import type { SkCanvas, SkColor, SkPaint, SkPicture } from '@shopify/react-native-skia';
+import { BUSH_REVEAL_SEC, isStealthed } from '../sim/bush';
 import type { Sim } from '../sim/sim';
 import { LOW_HP_FRAC, tension } from '../sim/tension';
 import { WORLD } from '../sim/types';
 import type { Unit } from '../sim/types';
 import { getUnitSprite } from './sprites';
+import { planRoleColor } from './planOverlay';
 import { col, getAAPaint, pen } from './skiaDraw';
 import type { RenderSprite } from './sprites';
 
@@ -25,6 +27,15 @@ const getPaint = (): SkPaint => {
     sharedPaint.setAntiAlias(false); // cạnh pixel sắc nét, giống `record()` trong BattleCanvas
   }
   return sharedPaint;
+};
+
+let stealthPaint: SkPaint | null = null;
+const getStealthPaint = (): SkPaint => {
+  if (!stealthPaint) {
+    stealthPaint = Skia.Paint();
+    stealthPaint.setAlphaf(0.42);
+  }
+  return stealthPaint;
 };
 
 type Beam = NonNullable<RenderSprite['beam']>;
@@ -160,10 +171,14 @@ export function buildUnitLayer(sim: Sim, now: number, viewL: number, viewR: numb
     fill(u.x - shadowW / 2, shadowY, shadowW, 3 * shadowScale, '#00000044');
     fill(u.x - drawSize * 0.22, shadowY + 3, drawSize * 0.44, 2, TEAM_COLOR[u.team]);
 
+    const stealthed = isStealthed(u, simNow);
+    const revealedInBush = u.bushId !== undefined && u.revealUntil !== undefined && simNow < u.revealUntil;
+
     // Road Roller của Dio đẩy sprite lên -9999 (đã được VFX vẽ thay): khỏi ghi lệnh vẽ ngoài màn hình
     if (pose.dy > -2000) {
       // Cùng thứ tự biến đổi với mảng transform khai báo cũ: dịch -> xoay -> lật/co giãn -> scale về cỡ vẽ -> dời tâm khung
       const k = drawSize / (baseFw || fw);
+      if (stealthed) canvas.saveLayer(getStealthPaint());
       canvas.save();
       canvas.translate(u.x + pose.dx, u.y - 4 + pose.dy);
       if (pose.rot !== 0) canvas.rotate((pose.rot * 180) / Math.PI, 0, 0); // Skia.rotate nhận ĐỘ, pose.rot là radian
@@ -172,6 +187,14 @@ export function buildUnitLayer(sim: Sim, now: number, viewL: number, viewR: numb
       canvas.translate(-fw / 2, -fh / 2);
       canvas.drawPicture(pic);
       canvas.restore();
+      if (stealthed) canvas.restore();
+    }
+
+    if (revealedInBush && u.revealUntil !== undefined) {
+      const frac = Math.min(1, Math.max(0, (u.revealUntil - simNow) / BUSH_REVEAL_SEC));
+      const ap = getAAPaint();
+      pen(ap, '250, 204, 21', 0.85 * frac, PaintStyle.Stroke, 1.8);
+      canvas.drawCircle(u.x, u.y, s * 0.72, ap);
     }
 
     // Tia/đốm lửa đánh thường vẽ ngay sau thân quân này (giữ thứ tự xen kẽ từng quân như bản khai báo cũ)
@@ -185,6 +208,10 @@ export function buildUnitLayer(sim: Sim, now: number, viewL: number, viewR: numb
     const barY = u.y - drawSize / 2 - 7;
     fill(barX, barY, barW, 2, '#00000088');
     fill(barX, barY, Math.max(0, (u.hp / u.maxHp) * barW), 2, hpColor(u));
+    // Chấm vai theo kế hoạch đội (B16): chấm 3x3 phía trên đầu trái thanh máu; null = không có kế hoạch/đang tắt
+    const roleColor = planRoleColor(sim, u);
+    if (roleColor) fill(barX, barY - 4, 3, 3, roleColor);
+    if (revealedInBush) fill(barX + barW - 3, barY - 4, 3, 3, '#facc15');
     if (u.maxMana > 0) {
       fill(barX, barY + 3, barW, 1.5, '#00000088');
       fill(barX, barY + 3, Math.max(0, (u.mana / u.maxMana) * barW), 1.5, '#38bdf8');

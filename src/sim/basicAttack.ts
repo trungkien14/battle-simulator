@@ -1,3 +1,4 @@
+import { BUSH_REVEAL_SEC } from './bush';
 import { blockedByProtect, dodgeAttack, KYUREM_BASIC_DR_DURATION, mitigate } from './combat';
 import { PROTECT_BASIC_COST } from './constants';
 import { boostOutgoing, onCrit } from './passives';
@@ -68,6 +69,7 @@ const KYUREM_FAN_HALF_COS = Math.cos((70 * Math.PI) / 180 / 2);
  */
 export function performBasicAttack(host: BasicAttackHost, attacker: Unit, target: Unit, nowSec: number) {
   host.shootOccurred = true;
+  attacker.revealUntil = Math.max(attacker.revealUntil ?? 0, nowSec + BUSH_REVEAL_SEC);
 
   // Dio đặc biệt: tung chuỗi liên hoàn đấm Muda Muda (1.3s)
   if (attacker.defId === 'dio') {

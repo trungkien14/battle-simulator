@@ -25,13 +25,12 @@ export const roadRoller: SkillModule = {
   id: 'road_roller',
 
   tryCast(host: SkillHost, caster: Unit, sk: SkillDef, nowSec: number): boolean {
-    const nearest = host.nearestEnemy(caster);
-    if (!nearest) return false;
-    // Khống chế dây chuyền (tactics.ts chainCcFactor): trong tầm `sk.range`, chấm = khoảng cách x hệ số ưu tiên kẻ đang bị nhắm; hòa/không ai bị nhắm thì giữ địch gần nhất như cũ
-    let enemy: Unit = nearest;
-    let bestScore = Math.hypot(nearest.x - caster.x, nearest.y - caster.y) * chainCcFactor(caster, nearest, host.units);
-    for (const e of host.units) {
-      if (!e.alive || e.team === caster.team || e === nearest) continue;
+    const visible = host.visibleEnemies(caster, nowSec);
+    if (visible.length < 1) return false;
+    // Khống chế dây chuyền (tactics.ts chainCcFactor): trong tầm `sk.range`, chấm = khoảng cách x hệ số ưu tiên kẻ đang bị nhắm
+    let enemy: Unit | null = null;
+    let bestScore = Infinity;
+    for (const e of visible) {
       const d = Math.hypot(e.x - caster.x, e.y - caster.y);
       if (d > sk.range) continue;
       const score = d * chainCcFactor(caster, e, host.units);
@@ -40,11 +39,7 @@ export const roadRoller: SkillModule = {
         enemy = e;
       }
     }
-
-    const dx = enemy.x - caster.x;
-    const dy = enemy.y - caster.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist > sk.range) return false;
+    if (!enemy) return false;
 
     spendSkillCost(caster, sk);
 

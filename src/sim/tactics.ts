@@ -1,5 +1,6 @@
 import { ARENA_MAX_Y, ARENA_MIN_Y, edgeInward } from './arena';
 import { neighborCount } from './assassin';
+import type { Bush } from './bush';
 import { WORLD } from './types';
 import type { MeteorEvent, Obstacle, SkillCastEvent, Unit, UnitClass } from './types';
 
@@ -143,8 +144,8 @@ export function diveTargetFactor(enemy: Unit): number {
 /**
  * KẾ HOẠCH ĐỘI (team plan) - bộ chọn: mỗi đội tại một thời điểm chỉ chạy MỘT kế hoạch tấn công (BLITZKRIEG hoặc PINCER, không bao giờ cả hai), để hai phương pháp không kéo xé đội hình.
  * Mọi phần KHÔNG thêm luật di chuyển mới, là hàm thuần (không rng), hệ số có trần/ngưỡng rõ ràng, mỗi cơ chế có công tắc ENABLE_* riêng. Chiều điểm theo `Sim.pickTarget`: điểm THẤP = ưu tiên, nên hệ số < 1 = ưu tiên.
- * Nhịp: `selectTeamPlan` chỉ đánh giá lại mỗi PLAN_EVAL_INTERVAL (2.5s), kế hoạch đã chọn được KHÓA PLAN_LOCK_DURATION (2.5s) trước khi đổi (chạy trong cùng vòng lặp theo đội với tín hiệu assassinStrike ở `Sim.step`).
- * (1) BLITZKRIEG (đột phá điểm yếu): chia sân địch thành BLITZKRIEG_Y_BANDS dải theo trục Y, tính tổng máu mỗi dải có địch; dải yếu nhất <= BLITZKRIEG_WEAK_RATIO x trung bình -> chốt dải đó làm "lối phá"; chỉ tiền tuyến (tank/đấu sĩ, `isFrontline`) chấm địch trong dải đó x BLITZKRIEG_SCORE_MULT (`blitzkriegTargetFactor`).
+ * Nhịp: `selectTeamPlan` chỉ đánh giá lại mỗi PLAN_EVAL_INTERVAL (2.5s), kế hoạch đã chọn được KHÓA PLAN_LOCK_DURATION (7s, B19; phá khóa sớm khi `planBroken`) trước khi đổi (chạy trong cùng vòng lặp theo đội với tín hiệu assassinStrike ở `Sim.step`).
+ * (1) BLITZKRIEG (đột phá điểm yếu): chia sân địch thành BLITZKRIEG_Y_BANDS dải theo trục Y, tính tổng máu mỗi dải có địch; dải yếu nhất <= BLITZKRIEG_WEAK_RATIO x trung bình -> chốt dải đó làm "lối phá"; chỉ MŨI NHỌN (B18: tiền tuyến + mọi quân có class sát thủ/đấu sĩ, `isBlitzSpearhead`) chấm địch trong dải đó x BLITZKRIEG_SCORE_MULT (`blitzkriegTargetFactor`); trong lúc kế hoạch này chạy, giữ hàng của hậu tuyến + sát thủ được THẢ (`blitzkriegReleasesHold`, sim.ts) để cả đội xông cùng lúc.
  *     Trễ chống nhảy ở ngưỡng: đang BLITZKRIEG thì chỉ bỏ khi tỉ lệ vượt WEAK_RATIO + BLITZKRIEG_SWITCH_MARGIN; đang PINCER thì chỉ chuyển sang BLITZKRIEG khi tỉ lệ <= WEAK_RATIO - BLITZKRIEG_SWITCH_MARGIN.
  * (2) PINCER (gọng kìm): không có dải yếu nổi bật và đội hình địch dàn đều (dải mạnh nhất <= PINCER_BALANCE_MAX_RATIO x dải yếu nhất) -> mỗi quân đang tiến chọn bọc sườn về cánh (trên/dưới tâm đội hình địch) đang có ÍT đồng đội hơn (`pincerWings`, `pincerFlankSide`), thay luật chẵn/lẻ id cũ; trọng số bọc sườn <= PINCER_FLANK_MAX_MULT (dùng lại đúng số hạng bọc sườn có sẵn trong nhánh tiến quân của sim.ts, không thêm luật đi mới).
  * (3) CHAIN CC (`chainCcFactor`): chạy SONG SONG kế hoạch đội, không đi qua bộ chọn; chiêu có choáng/làm chậm chọn mục tiêu đơn ưu tiên kẻ đang bị mục tiêu hiện tại của pickTarget / đồng đội nhắm tới.
@@ -154,21 +155,45 @@ export function diveTargetFactor(enemy: Unit): number {
 export const ENABLE_PLAN_SELECTOR = true;
 export const ENABLE_BLITZKRIEG = true;
 export const ENABLE_PINCER = true;
+export const ENABLE_AMBUSH = true;
 export const ENABLE_CHAIN_CC = true;
 
-/** Nhịp đánh giá lại kế hoạch (giây) và thời gian khóa tối thiểu một kế hoạch đã chọn (giây). */
+/**
+ * Nhịp đánh giá lại kế hoạch (giây) và thời gian khóa tối thiểu một kế hoạch đã chọn (giây).
+ * B19: khóa 7s (trước 2.5s) để mắt người theo kịp ý đồ; trong lúc khóa chỉ đổi khi kế hoạch VỠ (`planBroken`: Pincer mất một cánh hoặc trung tâm, Blitzkrieg dải lối phá hết địch).
+ */
 export const PLAN_EVAL_INTERVAL = 2.5;
-export const PLAN_LOCK_DURATION = 2.5;
+export const PLAN_LOCK_DURATION = 7;
 
 /** BLITZKRIEG: số dải Y; dải yếu nhất <= WEAK_RATIO x trung bình thì đột phá; MARGIN = trễ chống đổi sát ngưỡng; SCORE_MULT = hệ số điểm (< 1 = ưu tiên) cho địch trong dải lối phá. */
 export const BLITZKRIEG_Y_BANDS = 3;
 export const BLITZKRIEG_WEAK_RATIO = 0.75;
 export const BLITZKRIEG_SWITCH_MARGIN = 0.12;
-export const BLITZKRIEG_SCORE_MULT = 0.85;
+export const BLITZKRIEG_SCORE_MULT = 0.6; // B18: hạ từ 0.85 để mũi nhọn thực sự dồn vào dải yếu (chưa đo cân bằng, xem PROGRESS.md)
 
-/** PINCER: trần trọng số bọc sườn; dàn đều khi dải mạnh nhất <= BALANCE_MAX_RATIO x dải yếu nhất. */
-export const PINCER_FLANK_MAX_MULT = 0.45;
+/** PINCER: trần trọng số bọc sườn của quân CÁNH (nâng 0.45 -> 0.7 ở B17 vì trung tâm đã đứng giữ trục, chỉ còn cánh bọc); dàn đều khi dải mạnh nhất <= BALANCE_MAX_RATIO x dải yếu nhất. */
+export const PINCER_FLANK_MAX_MULT = 0.7;
+export const PINCER_FLANK_SPREAD = 135; // B17: biên độ giãn cánh khi ở kế hoạch Pincer (rộng hơn 75px thường để hai cánh khép rõ)
 export const PINCER_BALANCE_MAX_RATIO = 1.35;
+
+/**
+ * PINCER có TRUNG TÂM giữ chân (B17). Công tắc riêng: tắt = quay về luật cũ (mọi quân tiến đều chọn cánh). Quyết định KHÔNG thêm luật đi riêng, chỉ đổi vai:
+ * TRUNG TÂM = tiền tuyến (`isFrontline`: tank/đấu sĩ không phải sát thủ) KHÔNG bọc sườn, đi thẳng vào mục tiêu giữ trục giữa; CÁNH = mọi quân còn lại, bọc sườn về cánh ít quân cánh hơn (`pincerWings` chỉ đếm quân cánh)
+ * và, TRƯỚC tín hiệu `assassinStrike` của đội (tiền tuyến đã giao chiến/địch tung chiêu/hết 8s/hết tiền tuyến), bị cắt bước tiến khi chạm tiền tuyến đồng đội gần mục tiêu + PINCER_WING_HOLD_OFFSET (`pincerWingHoldDistance`): tập kết ở sườn rồi mới khép.
+ * Hậu tuyến/sát thủ vẫn dùng luật giữ hàng riêng (offset 40) vì được chọn trước trong `??`. Đội không có quân cánh nào (toàn tiền tuyến) thì sim.ts giữ luật cũ (mọi quân bọc sườn).
+ */
+export const ENABLE_PINCER_CENTER = true;
+export const PINCER_WING_HOLD_OFFSET = 30;
+
+/** AMBUSH (B21): mai phục trong bụi khi đội yếu thế/ngang đầu trận (tổng máu mình/địch <= 0.95), >= 40% đội ẩn được và có bụi trong tầm với. */
+export const AMBUSH_HP_RATIO_MAX = 0.95;
+export const AMBUSH_EARLY_SEC = 4.0;
+export const AMBUSH_MIN_HIDE_FRAC = 0.4;
+export const AMBUSH_SEEK_RANGE = 260;
+export const AMBUSH_MAX_SEC = 10;
+export const AMBUSH_LOCKOUT_SEC = 20;
+export const AMBUSH_TRIGGER_PAD = 42;
+export const AMBUSH_BAIT_MARGIN = 14;
 
 /**
  * CHAIN CC: chiêu choáng/làm chậm nhân điểm CHAIN_CC_TARGET_MULT (< 1 = ưu tiên) cho mục tiêu đang bị nhắm; mỗi người nhắm thêm giảm CHAIN_CC_ALLY_STEP nhưng KHÔNG thấp hơn CHAIN_CC_MIN_MULT (trần).
@@ -180,7 +205,7 @@ const CHAIN_CC_MIN_MULT = 0.7;
 const CHAIN_CC_MIN_HP_FRAC = 0.15;
 const CHAIN_CC_MAX_STUN_LEFT = 0.5;
 
-export type TeamPlanKind = 'none' | 'blitzkrieg' | 'pincer';
+export type TeamPlanKind = 'none' | 'blitzkrieg' | 'pincer' | 'ambush';
 
 export interface TeamPlan {
   kind: TeamPlanKind;
@@ -190,6 +215,9 @@ export interface TeamPlan {
   lockUntil: number;
   /** Chưa đánh giá lại trước mốc này (giây sim). */
   evalAt: number;
+  /** B19 (Pincer): đội đã từng có trung tâm sống / cả hai cánh có quân trong lần khóa này. Tùy chọn để literal cũ vẫn hợp lệ; chỉ dùng cho `planBroken`. */
+  hadCenter?: boolean;
+  hadBothWings?: boolean;
 }
 
 /** Kế hoạch rỗng ban đầu (chưa chọn). evalAt = lockUntil = 0 nên tick đầu tiên sẽ tính ngay. */
@@ -212,7 +240,8 @@ const NO_CHOICE: PlanChoice = { kind: 'none', band: -1 };
  * Ứng viên kế hoạch từ tổng máu địch theo dải Y (xem khối chú thích trên), không xét khóa/nhịp. Thuần hàm, không rng; hòa thì dải có chỉ số nhỏ hơn thắng (tất định).
  * Cần >= 2 dải có địch; BLITZKRIEG xét trước (ngưỡng có trễ theo `current.kind`), rồi PINCER khi dàn đều; còn lại 'none'.
  */
-function evaluatePlan(team: number, units: Unit[], current: TeamPlan): PlanChoice {
+function evaluatePlan(team: number, units: Unit[], current: TeamPlan, bushes: readonly Bush[], nowSec: number, ambushLockoutUntil: number): PlanChoice {
+  if (current.kind === 'ambush') return { kind: 'ambush', band: -1 };
   const strength: number[] = new Array(BLITZKRIEG_Y_BANDS).fill(0);
   const count: number[] = new Array(BLITZKRIEG_Y_BANDS).fill(0);
   for (const e of units) {
@@ -232,7 +261,9 @@ function evaluatePlan(team: number, units: Unit[], current: TeamPlan): PlanChoic
     if (weakest < 0 || strength[b] < strength[weakest]) weakest = b;
     if (strongest < 0 || strength[b] > strength[strongest]) strongest = b;
   }
-  if (populated < 2) return NO_CHOICE;
+  if (populated < 2) {
+    return canAmbush(team, units, bushes, nowSec, ambushLockoutUntil) ? { kind: 'ambush', band: -1 } : NO_CHOICE;
+  }
   const avg = total / populated;
   const ratio = avg > 0 ? strength[weakest] / avg : 1;
   if (ENABLE_BLITZKRIEG) {
@@ -250,29 +281,218 @@ function evaluatePlan(team: number, units: Unit[], current: TeamPlan): PlanChoic
       return { kind: 'blitzkrieg', band: keep ? current.band : weakest };
     }
   }
+  if (canAmbush(team, units, bushes, nowSec, ambushLockoutUntil)) return { kind: 'ambush', band: -1 };
   if (ENABLE_PINCER && strength[weakest] > 0 && strength[strongest] <= PINCER_BALANCE_MAX_RATIO * strength[weakest]) return { kind: 'pincer', band: -1 };
   return NO_CHOICE;
 }
 
 /**
  * Kế hoạch của đội `team` (xem khối chú thích trên). ENABLE_PLAN_SELECTOR tắt -> luôn NO_PLAN (không ép kế hoạch). Chưa tới nhịp đánh giá (PLAN_EVAL_INTERVAL) thì trả lại đúng `current`.
- * Tới nhịp thì tính ứng viên (`evaluatePlan`): giống `current` thì giữ; khác (loại hoặc dải) mà `current` còn khóa thì vẫn giữ `current`; hết khóa mới đổi và khóa lại PLAN_LOCK_DURATION.
+ * Tới nhịp thì tính ứng viên (`evaluatePlan`): giống `current` thì giữ; khác (loại hoặc dải) mà `current` còn khóa và CHƯA VỠ (`planBroken`) thì vẫn giữ `current`; hết khóa hoặc vỡ mới đổi và khóa lại PLAN_LOCK_DURATION.
  */
-export function selectTeamPlan(team: number, units: Unit[], current: TeamPlan, nowSec: number): TeamPlan {
+export function selectTeamPlan(
+  team: number,
+  units: Unit[],
+  current: TeamPlan,
+  nowSec: number,
+  bushes: readonly Bush[] = [],
+  ambushLockoutUntil = 0,
+): TeamPlan {
   if (!ENABLE_PLAN_SELECTOR) return NO_PLAN;
   if (nowSec < current.evalAt) return current;
   const evalAt = nowSec + PLAN_EVAL_INTERVAL;
-  const next = evaluatePlan(team, units, current);
-  if ((next.kind === current.kind && next.band === current.band) || nowSec < current.lockUntil) {
-    return { kind: current.kind, band: current.band, lockUntil: current.lockUntil, evalAt };
+  const next = evaluatePlan(team, units, current, bushes, nowSec, ambushLockoutUntil);
+  const snap = planSnapshot(team, units, current);
+  if ((next.kind === current.kind && next.band === current.band) || (nowSec < current.lockUntil && !planBroken(team, units, current, snap))) {
+    return { kind: current.kind, band: current.band, lockUntil: current.lockUntil, evalAt, ...snap };
   }
-  return { kind: next.kind, band: next.band, lockUntil: nowSec + PLAN_LOCK_DURATION, evalAt };
+  // B19: chỉ khóa kế hoạch THẬT; 'none' không khóa; 'ambush' khóa theo AMBUSH_MAX_SEC
+  const lockDur = next.kind === 'none' ? 0 : next.kind === 'ambush' ? AMBUSH_MAX_SEC : PLAN_LOCK_DURATION;
+  const fresh: TeamPlan = { kind: next.kind, band: next.band, lockUntil: nowSec + lockDur, evalAt };
+  return { ...fresh, ...planSnapshot(team, units, fresh) };
 }
 
-/** Hệ số điểm mục tiêu của BLITZKRIEG (nhân vào điểm trong `Sim.pickTarget`; < 1 = ưu tiên): chỉ tiền tuyến của đội đang ở 'blitzkrieg' mới bị ảnh hưởng, địch trong dải lối phá x BLITZKRIEG_SCORE_MULT. */
+/** B19: trạng thái hiện tại của đội cho `planBroken` (cộng dồn cờ "đã từng có" trong cùng lần khóa). Chỉ Pincer có số liệu; kế hoạch khác trả rỗng. Thuần hàm, không rng. */
+function planSnapshot(team: number, units: Unit[], plan: TeamPlan): { hadCenter?: boolean; hadBothWings?: boolean } {
+  if (plan.kind !== 'pincer') return {};
+  let center = false;
+  for (const a of units) {
+    if (a.alive && a.team === team && isPincerCenter(a)) {
+      center = true;
+      break;
+    }
+  }
+  const w = pincerWings(team, units);
+  const both = !!w && w.upper > 0 && w.lower > 0;
+  return { hadCenter: !!plan.hadCenter || center, hadBothWings: !!plan.hadBothWings || both };
+}
+
+/**
+ * B19 - KẾ HOẠCH VỠ (được phá khóa sớm): Pincer: trung tâm từng có nay không còn ai sống, hoặc hai cánh từng có quân nay một cánh trống;
+ * Blitzkrieg: dải lối phá không còn địch sống. `snap` = kết quả `planSnapshot` cùng tick (cờ "đã từng có" đã cộng dồn). Thuần hàm, không rng.
+ */
+function planBroken(team: number, units: Unit[], plan: TeamPlan, snap: { hadCenter?: boolean; hadBothWings?: boolean }): boolean {
+  if (plan.kind === 'blitzkrieg') {
+    for (const e of units) {
+      if (e.alive && e.team !== team && blitzkriegBandOf(e.y) === plan.band) return false;
+    }
+    return true;
+  }
+  if (plan.kind !== 'pincer') return false;
+  let center = false;
+  for (const a of units) {
+    if (a.alive && a.team === team && isPincerCenter(a)) {
+      center = true;
+      break;
+    }
+  }
+  if (snap.hadCenter && !center) return true;
+  const w = pincerWings(team, units);
+  return !!snap.hadBothWings && (!w || w.upper === 0 || w.lower === 0);
+}
+
+/**
+ * BLITZKRIEG (B18) - MŨI NHỌN: quân nhanh dồn vào dải yếu. = tiền tuyến (`isFrontline`, giữ hành vi cũ) HOẶC mọi quân có class sát thủ/đấu sĩ ở bất kì ô class nào (Dio, Rayquaza, Charizard, Black Kyurem, Ho-oh, Regigigas).
+ * Pháp sư/xạ thủ/hỗ trợ thuần không phải mũi nhọn (chỉ hưởng lợi từ việc được thả giữ hàng). Thuần hàm, không rng.
+ */
+export function isBlitzSpearhead(u: Unit): boolean {
+  return isFrontline(u) || hasClass(u, 'assassin', 'fighter');
+}
+
+/**
+ * BLITZKRIEG (B18) - THẢ GIỮ HÀNG: true khi đội đang ở kế hoạch 'blitzkrieg' (và công tắc bật). sim.ts coi như tín hiệu `assassinStrike` đã bật cho `backlineHoldDistance`/`assassinHoldDistance`
+ * và hai hàm lùi tương ứng, nên hậu tuyến + sát thủ không đứng chờ/lùi sau tiền tuyến mà xông cùng cả đội. Không chốt như `assassinStrike` (hết kế hoạch thì luật giữ hàng áp lại). Thuần hàm, không rng.
+ */
+export function blitzkriegReleasesHold(plan: TeamPlan): boolean {
+  return ENABLE_BLITZKRIEG && plan.kind === 'blitzkrieg';
+}
+
+/** Hệ số điểm mục tiêu của BLITZKRIEG (nhân vào điểm trong `Sim.pickTarget`; < 1 = ưu tiên): chỉ MŨI NHỌN (`isBlitzSpearhead`) của đội đang ở 'blitzkrieg' mới bị ảnh hưởng, địch trong dải lối phá x BLITZKRIEG_SCORE_MULT. */
 export function blitzkriegTargetFactor(u: Unit, enemy: Unit, plan: TeamPlan): number {
-  if (!ENABLE_BLITZKRIEG || plan.kind !== 'blitzkrieg' || !isFrontline(u)) return 1;
+  if (!ENABLE_BLITZKRIEG || plan.kind !== 'blitzkrieg' || !isBlitzSpearhead(u)) return 1;
   return blitzkriegBandOf(enemy.y) === plan.band ? BLITZKRIEG_SCORE_MULT : 1;
+}
+
+/** AMBUSH (B21): mồi = tiền tuyến (tank/đấu sĩ không phải sát thủ) đứng rìa bụi dụ địch; phần còn lại là quân ẩn vào bụi. */
+export function isAmbushBait(u: Unit): boolean {
+  return isFrontline(u);
+}
+
+/** Kiểm tra đội `team` có đủ điều kiện mở kế hoạch 'ambush' không: đầu trận, không trong lockout, yếu thế/ngang, >= 40% đội ẩn được và có bụi trong tầm với. */
+function canAmbush(team: number, units: Unit[], bushes: readonly Bush[], nowSec: number, lockoutUntil: number): boolean {
+  if (!ENABLE_AMBUSH || bushes.length === 0 || nowSec > AMBUSH_EARLY_SEC || nowSec < lockoutUntil) return false;
+  let myHp = 0;
+  let foeHp = 0;
+  let totalAllies = 0;
+  let hiders = 0;
+  let hasBushInRange = false;
+  const seek2 = AMBUSH_SEEK_RANGE * AMBUSH_SEEK_RANGE;
+  for (const u of units) {
+    if (!u.alive) continue;
+    const hp = Math.max(0, u.hp);
+    if (u.team !== team) {
+      foeHp += hp;
+      continue;
+    }
+    myHp += hp;
+    totalAllies++;
+    if (!isAmbushBait(u)) {
+      hiders++;
+      if (!hasBushInRange) {
+        for (let i = 0; i < bushes.length; i++) {
+          const dx = bushes[i].x - u.x;
+          const dy = bushes[i].y - u.y;
+          if (dx * dx + dy * dy <= seek2) {
+            hasBushInRange = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+  return totalAllies > 0 && foeHp > 0 && myHp / foeHp <= AMBUSH_HP_RATIO_MAX && hiders / totalAllies >= AMBUSH_MIN_HIDE_FRAC && hasBushInRange;
+}
+
+/** Ghim `u.ambushBushId` cho mọi quân đội `team` chưa ghim: quân ẩn chọn bụi ít đồng đội nhất (cùng số thì gần nhất); mồi chọn bụi có nhiều quân ẩn nhất (gần rìa dụ địch). */
+export function assignAmbushBushes(team: number, units: Unit[], bushes: readonly Bush[]): void {
+  if (bushes.length === 0) return;
+  const counts = new Map<number, number>();
+  for (const u of units) {
+    if (u.alive && u.team === team && u.ambushBushId !== undefined) {
+      counts.set(u.ambushBushId, (counts.get(u.ambushBushId) ?? 0) + 1);
+    }
+  }
+  for (const passBait of [false, true]) {
+    for (const u of units) {
+      if (!u.alive || u.team !== team || u.ambushBushId !== undefined || isAmbushBait(u) !== passBait) continue;
+      let best: Bush | null = null;
+      let bestScore = Infinity;
+      for (let i = 0; i < bushes.length; i++) {
+        const b = bushes[i];
+        const c = counts.get(b.id) ?? 0;
+        const d2 = (b.x - u.x) * (b.x - u.x) + (b.y - u.y) * (b.y - u.y);
+        // Quân ẩn: ít đồng đội nhất; Mồi: nhiều đồng đội đang ẩn nhất (dùng -c)
+        const score = (passBait ? -c : c) * 1e9 + d2;
+        if (score < bestScore) {
+          bestScore = score;
+          best = b;
+        }
+      }
+      if (best) {
+        u.ambushBushId = best.id;
+        counts.set(best.id, (counts.get(best.id) ?? 0) + 1);
+      }
+    }
+  }
+}
+
+/** Xóa toàn bộ ghim bụi mai phục của đội `team`. */
+export function clearAmbushPins(team: number, units: Unit[]): void {
+  for (const u of units) {
+    if (u.team === team) u.ambushBushId = undefined;
+  }
+}
+
+/**
+ * Sập bẫy mai phục (kiểm tra MỖI tick đầu `Sim.step`): true khi quá AMBUSH_MAX_SEC, mồi đã giao chiến/địch tung chiêu (`strike`),
+ * quân ẩn đã lộ, hoặc có địch bước vào vùng kích hoạt quanh bụi đang mai phục (`b.r + AMBUSH_TRIGGER_PAD`, trước khi địch vào hẳn trong bụi).
+ */
+export function shouldSpringAmbush(
+  team: number,
+  units: Unit[],
+  bushById: ReadonlyMap<number, Bush>,
+  strike: boolean,
+  nowSec: number,
+  plan: TeamPlan,
+): boolean {
+  if (plan.kind !== 'ambush') return false;
+  if (strike || nowSec >= plan.lockUntil) return true;
+  const activeBushes: Bush[] = [];
+  const seenIds = new Set<number>();
+  for (const u of units) {
+    if (!u.alive || u.team !== team) continue;
+    if (!isAmbushBait(u) && u.revealUntil !== undefined && nowSec < u.revealUntil) return true;
+    const bid = u.bushId ?? u.ambushBushId;
+    if (bid !== undefined && !seenIds.has(bid)) {
+      const b = bushById.get(bid);
+      if (b) {
+        seenIds.add(bid);
+        activeBushes.push(b);
+      }
+    }
+  }
+  if (activeBushes.length === 0) return false;
+  for (const e of units) {
+    if (!e.alive || e.team === team) continue;
+    for (let i = 0; i < activeBushes.length; i++) {
+      const b = activeBushes[i];
+      const rad = b.r + AMBUSH_TRIGGER_PAD;
+      const dx = e.x - b.x;
+      const dy = e.y - b.y;
+      if (dx * dx + dy * dy <= rad * rad) return true;
+    }
+  }
+  return false;
 }
 
 /** Số đồng đội mỗi cánh của một đội so với tâm (trục Y) đội hình địch; `pivotY` = y trung bình của địch sống. */
@@ -298,11 +518,29 @@ export function pincerWings(team: number, units: Unit[]): WingCount | null {
   let upper = 0;
   let lower = 0;
   for (const a of units) {
-    if (!a.alive || a.team !== team) continue;
+    if (!a.alive || a.team !== team || isPincerCenter(a)) continue; // B17: trung tâm không tính vào cánh (nếu không tiền tuyến lệch một phía làm lệch số đếm hai cánh)
     if (a.y < pivotY) upper++;
     else lower++;
   }
   return { pivotY, upper, lower };
+}
+
+/** PINCER (B17): `u` có thuộc nhóm TRUNG TÂM giữ chân không (= tiền tuyến, khi ENABLE_PINCER_CENTER bật). Chỉ có nghĩa khi đội đang ở kế hoạch 'pincer' và có quân cánh (upper+lower > 0). */
+export function isPincerCenter(u: Unit): boolean {
+  return ENABLE_PINCER_CENTER && isFrontline(u);
+}
+
+/**
+ * PINCER (B17) - TẬP KẾT CỦA CÁNH: trả khoảng cách tối thiểu tới `target` mà quân CÁNH `u` được tiến tới trước khi trung tâm giao chiến = khoảng cách của tiền tuyến đồng đội gần `target` nhất + PINCER_WING_HOLD_OFFSET.
+ * Null = không giữ: công tắc tắt, đội không ở kế hoạch 'pincer' (`pincerActive` false), `u` là trung tâm, đã có tín hiệu `strike` (khép gọng), không có tiền tuyến sống, hoặc có địch trong ASSASSIN_SELF_DEFENSE_DIST (bị áp sát thì tự vệ).
+ * Chỉ cắt bước tiến (dừng tại chỗ, không lùi) nên không đổi hướng mỗi tick. Thuần hàm, không rng.
+ */
+export function pincerWingHoldDistance(u: Unit, target: Unit, units: Unit[], strike: boolean, pincerActive: boolean): number | null {
+  if (!ENABLE_PINCER_CENTER || strike || !pincerActive || isPincerCenter(u)) return null;
+  for (const e of units) {
+    if (e.alive && e.team !== u.team && Math.hypot(e.x - u.x, e.y - u.y) <= ASSASSIN_SELF_DEFENSE_DIST) return null;
+  }
+  return holdBehindAnchor(u, target, units, false, PINCER_WING_HOLD_OFFSET);
 }
 
 /**
@@ -384,7 +622,7 @@ function isBackline(u: Unit): boolean {
 }
 
 /** Tiền tuyến làm "mỏ neo": class CHÍNH là tank/fighter và không phải sát thủ (Charizard có assassin nên không làm mỏ neo). */
-function isFrontline(u: Unit): boolean {
+export function isFrontline(u: Unit): boolean {
   if (hasClass(u, 'assassin')) return false;
   const primary = u.classes?.[0];
   return primary === 'tank' || primary === 'fighter';
@@ -405,7 +643,7 @@ export function backlineHoldDistance(u: Unit, target: Unit, units: Unit[], strik
 }
 
 /** Hậu tuyến đứng lố phía trước đường giữ (hold) ít hơn ngần này (px) thì vẫn đứng yên; lố hơn mới lùi (tránh dịch trước-sau liên tục khi tiền tuyến nhích). */
-const BACKLINE_RETREAT_SLACK = 20;
+export const BACKLINE_RETREAT_SLACK = 20;
 
 /**
  * Hậu tuyến lố phía trước tiền tuyến (ví dụ đặt trước Regigigas lúc bắt đầu): trả quãng (px) cần LÙI VỀ SAU để về đúng đường giữ
@@ -551,6 +789,71 @@ export function peelTarget(u: Unit, units: Unit[], cur: Unit | undefined, skip: 
     allyD = du;
     ally = s;
     threat = tE;
+  }
+  if (!ally || !threat) return null;
+  if (cur && cur.alive && cur.team !== u.team && !skip(cur) && Math.hypot(cur.x - ally.x, cur.y - ally.y) < PEEL_THREAT_RADIUS) return cur;
+  return threat;
+}
+
+/** Một hậu tuyến đang bị áp sát (ứng viên cho peel): `closestId` = id tiền tuyến cùng đội gần nó nhất (hòa thì id nhỏ), `threat` = địch gần nó nhất trong PEEL_THREAT_RADIUS. */
+export interface PeelThreat {
+  ally: Unit;
+  threat: Unit;
+  closestId: number;
+}
+
+/** Bảng hậu tuyến bị áp sát theo ĐỘI của hậu tuyến (chỉ số 0/1), theo thứ tự `units`. Dựng 1 lần/tick bằng `buildPeelCache`. */
+export type PeelCache = [PeelThreat[], PeelThreat[]];
+
+/**
+ * Peel, bản CACHE (thay O(N^2)/tick): `peelTarget` gốc chạy cho MỖI tiền tuyến mỗi tick và với mỗi hậu tuyến lại quét toàn bộ quân (tìm địch áp sát + tìm tiền tuyến gần nhất).
+ * Hai kết quả đó chỉ phụ thuộc hậu tuyến (không phụ thuộc `u`), nên tính 1 lần cho mỗi hậu tuyến/tick: O(số hậu tuyến x số quân), rồi mỗi tiền tuyến chỉ duyệt danh sách ngắn các hậu tuyến đang bị áp sát.
+ * Cùng luật chọn (hậu tuyến gần `u` nhất, hòa theo thứ tự `units`), thuần hàm, không rng. Khác bản gốc duy nhất: dùng vị trí/miễn thương lúc dựng bảng (đầu tick) nên lệch tối đa 1 tick di chuyển; quân chết giữa tick bị bỏ qua ở `peelTargetCached`.
+ */
+export function buildPeelCache(units: Unit[], skip: (e: Unit) => boolean): PeelCache {
+  const cache: PeelCache = [[], []];
+  for (const s of units) {
+    if (!s.alive || !isBackline(s)) continue;
+    let tD = PEEL_THREAT_RADIUS;
+    let tE: Unit | null = null;
+    for (const e of units) {
+      if (!e.alive || e.team === s.team || skip(e)) continue;
+      const d = Math.hypot(e.x - s.x, e.y - s.y);
+      if (d < tD) {
+        tD = d;
+        tE = e;
+      }
+    }
+    if (!tE) continue;
+    let bestD = Infinity;
+    let closestId = -1;
+    for (const f of units) {
+      if (!f.alive || f.team !== s.team || !isFrontline(f)) continue;
+      const d = Math.hypot(f.x - s.x, f.y - s.y);
+      if (d < bestD || (d === bestD && f.id < closestId)) {
+        bestD = d;
+        closestId = f.id;
+      }
+    }
+    if (closestId < 0) continue;
+    cache[s.team === 0 ? 0 : 1].push({ ally: s, threat: tE, closestId });
+  }
+  return cache;
+}
+
+/** Bản dùng cache của `peelTarget` (cùng ý nghĩa tham số `cur`/`skip`); `cache` từ `buildPeelCache` của tick hiện tại. */
+export function peelTargetCached(u: Unit, cache: PeelCache, cur: Unit | undefined, skip: (e: Unit) => boolean): Unit | null {
+  if (!isFrontline(u)) return null;
+  let allyD = Infinity;
+  let ally: Unit | null = null;
+  let threat: Unit | null = null;
+  for (const p of cache[u.team === 0 ? 0 : 1]) {
+    if (p.closestId !== u.id || !p.ally.alive || !p.threat.alive) continue;
+    const du = Math.hypot(u.x - p.ally.x, u.y - p.ally.y);
+    if (du > PEEL_MAX_DIST || du >= allyD) continue;
+    allyD = du;
+    ally = p.ally;
+    threat = p.threat;
   }
   if (!ally || !threat) return null;
   if (cur && cur.alive && cur.team !== u.team && !skip(cur) && Math.hypot(cur.x - ally.x, cur.y - ally.y) < PEEL_THREAT_RADIUS) return cur;
@@ -950,3 +1253,4 @@ export function targetClassFactor(
   }
   return 1;
 }
+

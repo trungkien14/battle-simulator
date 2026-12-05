@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image as RNImage, LayoutChangeEvent, PanResponder, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Image as RNImage, GestureResponderEvent, LayoutChangeEvent, PanResponder, PanResponderGestureState, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { sound } from './src/audio/sound';
 import { BattleCanvas } from './src/render/BattleCanvas';
 import { notifyRedraw, useRedraw } from './src/render/redraw';
+import { PLAN_LABEL, planOverlay } from './src/render/planOverlay';
 import { hasSprite, prewarmSprites } from './src/render/sprites';
 import { Sim, sideOf } from './src/sim/sim';
 import { resetTension, tension, updateTension } from './src/sim/tension';
+import type { TeamPlanKind } from './src/sim/tactics';
 import { makeStats, STAT_INFO, StatKey } from './src/sim/stats';
 import { SkillCastEvent, Team, Unit, UnitClass, UnitDef, WORLD } from './src/sim/types';
 import unitDefs from './src/data/units.json';
@@ -46,7 +48,20 @@ const DT = 1 / 30; // fixed timestep: 30 tick/giây
 const TEAM_COLOR = ['#3b82f6', '#ef4444'];
 const EDGE = 90; // vùng sát mép màn hình (px) tự cuộn map khi đang kéo quân
 const EDGE_SPEED = 600; // px/giây
+const EDGE_Y = 56; // vùng sát mép trên/dưới (px) tự cuộn dọc khi đang kéo quân (hẹp hơn EDGE vì khay thẻ nằm sát đáy)
 const TAP_SLOP = 10; // ngón tay dịch < 10px thì coi là chạm (tap), không phải kéo
+const ZOOM_MAX = 2.5; // zoom 2 ngón tối đa (nhìn chi tiết)
+/** Zoom nhỏ nhất = map vuông vừa KHÍT khung nhìn (fit 100%, thấy trọn map, hai bên có dải đen nếu màn rộng hơn map); tối đa 1 = mức mặc định thì không bắt buộc zoom ra hơn. */
+function minZoomFor(w: number, h: number): number {
+  if (w <= 0 || h <= 0) return 1;
+  const base = h / WORLD.viewH;
+  return Math.min(1, Math.min(w / WORLD.w, h / WORLD.h) / base);
+}
+/** Kẹp camera 1 trục: map lớn hơn khung nhìn thì giữ trong [0, world-view]; nhỏ hơn (zoom fit) thì CĂN GIỮA (cam âm). */
+function clampAxis(c: number, world: number, view: number): number {
+  const max = world - view;
+  return max <= 0 ? max / 2 : Math.min(max, Math.max(0, c));
+}
 const FLOAT_TEXT_MAX = 6; // tối đa số chữ tên chiêu (mỗi chữ = 1 View native) hiện cùng lúc
 const FLOAT_TEXT_LIFE = 0.8; // giây
 
@@ -70,7 +85,7 @@ function castTextKey(ev: SkillCastEvent): string {
  * Chọn sự kiện chiêu cần hiện chữ nổi: còn sống, nằm trong màn hình, tối đa FLOAT_TEXT_MAX cái MỚI nhất.
  * Mỗi chữ là 1 View native + textShadow (đắt hơn node Skia nhiều), nên khi 30 quân cùng tung chiêu phải chặn số lượng.
  */
-function visibleCastTexts(sim: Sim, camX: number, scale: number, viewW: number) {
+function visibleCastTexts(sim: Sim, camX: number, camY: number, scale: number, viewW: number, viewH: number) {
   const nowSec = sim.tick / 30;
   const out: typeof sim.castEvents = [];
   for (let i = sim.castEvents.length - 1; i >= 0 && out.length < FLOAT_TEXT_MAX; i--) {
@@ -80,6 +95,8 @@ function visibleCastTexts(sim: Sim, camX: number, scale: number, viewW: number) 
     if (age < 0 || age > FLOAT_TEXT_LIFE) continue;
     const sx = (ev.x1 - camX) * scale;
     if (sx < -80 || sx > viewW + 80) continue; // ngoài màn hình: khỏi dựng View
+    const sy = (ev.y1 - camY) * scale;
+    if (sy < -80 || sy > viewH + 80) continue;
     out.push(ev);
   }
   return out;
@@ -143,6 +160,15 @@ function formatStatVal(key: StatKey, val: number): string {
   return `${val}`;
 }
 
+const PLAN_TOAST_SEC = 1.8; // chữ nổi "đội X đổi kế hoạch" hiện bao lâu (giây, đồng hồ thật)
+
+/** Chữ nổi báo một đội vừa chuyển sang kế hoạch mới (B16). `until` = mốc performance.now() (ms) hết hiển thị. */
+interface PlanToast {
+  team: Team;
+  text: string;
+  until: number;
+}
+
 interface Drag {
   def: UnitDef;
   x: number; // toạ độ page của ngón tay
@@ -150,7 +176,7 @@ interface Drag {
 }
 
 export default function App() {
-  const simRef = useRef<Sim>(new Sim(1));
+  const simRef = useRef<Sim>(new Sim(1, (Math.random() * 4294967296) >>> 0)); // seed trận cố định, seed địa hình/cỏ ngẫu nhiên mỗi lần mở app
   const sim = simRef.current;
   const [defs, setDefs] = useState<UnitDef[]>(INITIAL_DEFS);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -162,11 +188,20 @@ export default function App() {
   const [shuffleOpen, setShuffleOpen] = useState(false); // menu chọn bên để xáo trộn
   const [isMuted, setIsMuted] = useState(sound.isMuted);
   const [randomEvents, setRandomEvents] = useState(sim.randomEventsEnabled); // công tắc sự kiện ngẫu nhiên (thiên thạch, đá tự sinh); giữ nguyên qua Chơi lại/Xóa quân
+  const [planOn, setPlanOn] = useState(planOverlay.enabled); // công tắc lớp hiển thị kế hoạch đội (B16, chỉ trình diễn)
+  const [hudHidden, setHudHidden] = useState(false); // ẩn toàn bộ nút/HUD để quan sát trận; chỉ còn nút 👁 nhỏ để hiện lại
+  const [togglesOpen, setTogglesOpen] = useState(false); // menu gộp: Âm thanh / Sự kiện / Kế hoạch (công tắc) + Địa hình & cỏ (nút random)
+  const [planToasts, setPlanToasts] = useState<(PlanToast | null)[]>([null, null]); // chữ nổi đổi kế hoạch theo đội (0 = Xanh, 1 = Đỏ)
 
   const rootRef = useRef<any>(null);
   const origin = useRef({ x: 0, y: 0 }); // góc trên-trái của root trên màn hình
   const camRef = useRef(0); // mép trái khung nhìn (toạ độ thế giới)
   const camInit = useRef(false);
+  const zoomRef = useRef(1); // hệ số zoom 2 ngón: 1 = vừa chiều cao khung nhìn; <1 xem toàn cảnh; >1 xem chi tiết
+  const pinch = useRef<{ dist: number; zoom: number; wx: number; wy: number } | null>(null); // pinch đang chạy: khoảng cách 2 ngón + zoom lúc bắt đầu + điểm thế giới dưới tâm 2 ngón
+  const panOff = useRef({ x: 0, y: 0 }); // g.dx/dy lúc pinch kết thúc, trừ đi để camera không nhảy khi còn 1 ngón
+  const camYRef = useRef(0); // mép trên khung nhìn (toạ độ thế giới); sân cao hơn khung nhìn nên cuộn dọc được
+  const edgeArmedY = useRef(false); // tự cuộn dọc chỉ bật sau khi ngón tay đã RỜI vùng mép dọc (kéo thẻ từ khay sát đáy không bị cuộn ngay)
   const lastPanAt = useRef(0); // lần vuốt camera gần nhất (ms); vừa vuốt thì camera tự bám cặp cuối tạm nhường tay người chơi
   const dragRef = useRef<{ x: number; y: number } | null>(null);
   const lastTouch = useRef({ x: 0, y: 0 });
@@ -174,8 +209,8 @@ export default function App() {
   const pickedRef = useRef<Unit | null>(null); // quân đã đặt đang được kéo để đổi vị trí
   const grabOffset = useRef({ dx: 0, dy: 0 }); // lệch giữa tâm quân và ngón tay lúc bắt (để quân không bị nhảy)
 
-  // Sân luôn vừa khít CHIỀU CAO màn hình; chiều rộng map lớn hơn nên cuộn ngang bằng camera
-  const scale = area.h > 0 ? area.h / WORLD.h : 0;
+  // Sân luôn vừa khít `viewH` (360) theo CHIỀU CAO màn hình; map lớn hơn cả hai chiều nên cuộn ngang (camX) và dọc (camY)
+  const scale = area.h > 0 ? (area.h / WORLD.viewH) * zoomRef.current : 0;
   const scaleRef = useRef(0);
   const areaRef = useRef(area);
   scaleRef.current = scale;
@@ -184,7 +219,12 @@ export default function App() {
   const clampCam = (c: number) => {
     const sc = scaleRef.current;
     if (sc === 0) return 0;
-    return Math.min(Math.max(0, WORLD.w - areaRef.current.w / sc), Math.max(0, c));
+    return clampAxis(c, WORLD.w, areaRef.current.w / sc);
+  };
+  const clampCamY = (c: number) => {
+    const sc = scaleRef.current;
+    if (sc === 0) return 0;
+    return clampAxis(c, WORLD.h, areaRef.current.h / sc);
   };
 
   // Vòng lặp: accumulator -> số tick cố định; thêm tự cuộn camera khi kéo quân sát mép
@@ -196,6 +236,7 @@ export default function App() {
     let uiTick = 0;
     const handledCasts = new WeakSet<SkillCastEvent>(); // sự kiện chiêu đã xử lý âm thanh (xem takeNewCastEvents)
     let lastDraw = 0; // mốc thời gian lần vẽ gần nhất (để giới hạn ~30fps khi đông quân)
+    const lastPlan: TeamPlanKind[] = ['none', 'none']; // kế hoạch mỗi đội ở khung trước, để phát hiện lúc đổi (chữ nổi)
     const loop = (t: number) => {
       const dt = Math.min(t - last, 100) / 1000; // chặn khi app bị treo/nền
       last = t;
@@ -208,8 +249,16 @@ export default function App() {
         let v = 0;
         if (lx < EDGE) v = -(EDGE - lx) / EDGE;
         else if (lx > w - EDGE) v = (lx - (w - EDGE)) / EDGE;
-        if (v !== 0) {
-          camRef.current = clampCam(camRef.current + (v * EDGE_SPEED * dt) / scaleRef.current);
+        const ly = d.y - origin.current.y;
+        const hh = areaRef.current.h;
+        let vy = 0;
+        if (ly < EDGE_Y) vy = -(EDGE_Y - ly) / EDGE_Y;
+        else if (ly > hh - EDGE_Y) vy = (ly - (hh - EDGE_Y)) / EDGE_Y;
+        if (vy === 0) edgeArmedY.current = true;
+        else if (!edgeArmedY.current) vy = 0;
+        if (v !== 0 || vy !== 0) {
+          if (v !== 0) camRef.current = clampCam(camRef.current + (v * EDGE_SPEED * dt) / scaleRef.current);
+          if (vy !== 0) camYRef.current = clampCamY(camYRef.current + (vy * EDGE_SPEED * dt) / scaleRef.current);
           dragPicked(); // camera đổi thì quân đang kéo phải theo ngón tay
           dirty = true;
         }
@@ -220,6 +269,8 @@ export default function App() {
       if (tension.focus && scaleRef.current > 0 && !dragRef.current && performance.now() - lastPanAt.current > 2000) {
         const target = clampCam(tension.focus.x - areaRef.current.w / scaleRef.current / 2);
         camRef.current += (target - camRef.current) * Math.min(1, dt * 3);
+        const targetY = clampCamY(tension.focus.y - areaRef.current.h / scaleRef.current / 2);
+        camYRef.current += (targetY - camYRef.current) * Math.min(1, dt * 3);
         dirty = true;
       }
       sound.setBgmIntensity(tension.level);
@@ -231,6 +282,19 @@ export default function App() {
           acc -= DT;
         }
         dirty = true;
+        // Chữ nổi khi một đội chuyển sang kế hoạch mới (chỉ đọc sim; chuyển về 'none' thì không báo)
+        for (const team of [0, 1] as Team[]) {
+          const kind = sim.planOf(team).kind;
+          if (kind !== lastPlan[team] && kind !== 'none' && planOverlay.enabled) {
+            const toast: PlanToast = { team, text: `${team === 0 ? 'Xanh' : 'Đỏ'}: ${PLAN_LABEL[kind]}!`, until: performance.now() + PLAN_TOAST_SEC * 1000 };
+            setPlanToasts((prev) => {
+              const next = [...prev];
+              next[team] = toast;
+              return next;
+            });
+          }
+          lastPlan[team] = kind;
+        }
         if (sim.hitOccurred) {
           sound.play('hit', 0.65);
           sim.hitOccurred = false;
@@ -264,6 +328,8 @@ export default function App() {
         }
       } else {
         acc = 0;
+        lastPlan[0] = 'none'; // hết trận/đặt quân lại: trận sau báo lại từ đầu
+        lastPlan[1] = 'none';
       }
       if (sim.phase === 'ended' && lastPhase === 'fighting') {
         sound.play('victory');
@@ -296,12 +362,11 @@ export default function App() {
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width: w, height: h } = e.nativeEvent.layout;
-    const sc = h / WORLD.h;
-    const max = Math.max(0, WORLD.w - w / sc);
+    zoomRef.current = Math.min(ZOOM_MAX, Math.max(minZoomFor(w, h), zoomRef.current));
+    const sc = (h / WORLD.viewH) * zoomRef.current;
     // lần đầu: căn giữa vào dải đường (nơi hai bên sẽ gặp nhau)
-    camRef.current = camInit.current
-      ? Math.min(max, camRef.current)
-      : Math.min(max, Math.max(0, WORLD.wallX - w / sc / 2));
+    camRef.current = clampAxis(camInit.current ? camRef.current : WORLD.wallX - w / sc / 2, WORLD.w, w / sc);
+    camYRef.current = clampAxis(camInit.current ? camYRef.current : (WORLD.h - h / sc) / 2, WORLD.h, h / sc); // lần đầu: căn giữa theo chiều dọc
     camInit.current = true;
     rootRef.current?.measure((_x: number, _y: number, _w: number, _h: number, pageX: number, pageY: number) => (origin.current = { x: pageX, y: pageY }));
     setArea({ w, h });
@@ -309,11 +374,12 @@ export default function App() {
 
   // ---- Vuốt để di chuyển tầm nhìn: vuốt phải = nhìn sang trái ----
   const panStart = useRef(0);
+  const panStartY = useRef(0);
 
   // page -> thế giới, chỉ đọc ref nên an toàn khi gọi từ PanResponder/vòng lặp (tạo 1 lần)
   const toWorldRef = (px: number, py: number) => ({
     wx: camRef.current + (px - origin.current.x) / scaleRef.current,
-    wy: (py - origin.current.y) / scaleRef.current,
+    wy: camYRef.current + (py - origin.current.y) / scaleRef.current,
   });
   const dragPicked = () => {
     const u = pickedRef.current;
@@ -327,6 +393,36 @@ export default function App() {
     dragRef.current = null;
     notifyRedraw();
   };
+  // Pinch 2 ngón: zoom quanh tâm 2 ngón (điểm thế giới dưới tay giữ nguyên), kéo 2 ngón cũng dịch camera. Trả true = sự kiện đã xử lý như pinch.
+  const handlePinch = (e: GestureResponderEvent, g: PanResponderGestureState): boolean => {
+    const t = e.nativeEvent.touches;
+    if (t.length < 2) {
+      if (pinch.current) {
+        pinch.current = null; // còn 1 ngón: đặt lại mốc vuốt để camera không nhảy
+        panStart.current = camRef.current;
+        panStartY.current = camYRef.current;
+        panOff.current = { x: g.dx, y: g.dy };
+      }
+      return false;
+    }
+    const dist = Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
+    const mx = (t[0].pageX + t[1].pageX) / 2;
+    const my = (t[0].pageY + t[1].pageY) / 2;
+    if (!pinch.current) {
+      if (dist < 1) return true;
+      const { wx, wy } = toWorldRef(mx, my);
+      pinch.current = { dist, zoom: zoomRef.current, wx, wy };
+      return true;
+    }
+    const p = pinch.current;
+    const a = areaRef.current;
+    zoomRef.current = Math.min(ZOOM_MAX, Math.max(minZoomFor(a.w, a.h), (p.zoom * dist) / p.dist));
+    scaleRef.current = (a.h / WORLD.viewH) * zoomRef.current;
+    camRef.current = clampCam(p.wx - (mx - origin.current.x) / scaleRef.current);
+    camYRef.current = clampCamY(p.wy - (my - origin.current.y) / scaleRef.current);
+    lastPanAt.current = performance.now();
+    return true;
+  };
   const pan = useRef(
     PanResponder.create({
       // Chạm trúng quân (lúc đặt quân) -> nhận cử chỉ ngay để kéo quân; chạm chỗ trống -> để vuốt camera
@@ -336,9 +432,13 @@ export default function App() {
         pickedRef.current = sim.unitAt(wx, wy, 12 / scaleRef.current); // dư 12px cho ngón tay
         return pickedRef.current !== null;
       },
-      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 4,
+      onMoveShouldSetPanResponder: (e, g) => e.nativeEvent.touches.length >= 2 || Math.abs(g.dx) > 4 || Math.abs(g.dy) > 4,
       onPanResponderGrant: (e) => {
+        pinch.current = null;
+        panOff.current = { x: 0, y: 0 }; // gesture mới: bỏ mốc lệch của pinch lần trước
         panStart.current = camRef.current;
+        panStartY.current = camYRef.current;
+        edgeArmedY.current = false;
         const u = pickedRef.current;
         if (u) {
           const { wx, wy } = toWorldRef(e.nativeEvent.pageX, e.nativeEvent.pageY);
@@ -348,23 +448,36 @@ export default function App() {
         }
       },
       onPanResponderMove: (e, g) => {
+        if (!pickedRef.current && handlePinch(e, g)) {
+          notifyRedraw();
+          return;
+        }
         if (pickedRef.current) {
           dragRef.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
           dragPicked();
         } else {
-          camRef.current = clampCam(panStart.current - g.dx / scaleRef.current);
+          camRef.current = clampCam(panStart.current - (g.dx - panOff.current.x) / scaleRef.current);
+          camYRef.current = clampCamY(panStartY.current - (g.dy - panOff.current.y) / scaleRef.current);
           lastPanAt.current = performance.now();
         }
         notifyRedraw();
       },
-      onPanResponderRelease: () => endPick(),
-      onPanResponderTerminate: () => endPick(),
+      onPanResponderRelease: () => {
+        pinch.current = null;
+        endPick();
+        redraw(); // App render lại để scale/chữ nổi/ghost khớp zoom mới
+      },
+      onPanResponderTerminate: () => {
+        pinch.current = null;
+        endPick();
+        redraw();
+      },
     })
   ).current;
 
   const toWorld = (px: number, py: number) => ({
     wx: camRef.current + (px - origin.current.x) / scale,
-    wy: (py - origin.current.y) / scale,
+    wy: camYRef.current + (py - origin.current.y) / scale,
   });
 
   // ---- Kéo thẻ nhân vật lên sân ----
@@ -372,6 +485,7 @@ export default function App() {
     rootRef.current?.measure((_x: number, _y: number, _w: number, _h: number, pageX: number, pageY: number) => (origin.current = { x: pageX, y: pageY }));
     lastTouch.current = { x: px, y: py };
     startTouch.current = { x: px, y: py };
+    edgeArmedY.current = false;
     dragRef.current = { x: px, y: py };
     setDrag({ def, x: px, y: py });
   };
@@ -386,7 +500,7 @@ export default function App() {
     let placed: Unit | null = null;
     if (moved < TAP_SLOP) {
       // Chạm nhanh vào thẻ: sinh quân quanh GIỮA MÀN HÌNH, tự né vị trí quân đã có
-      placed = sim.spawnNear(def, camRef.current + area.w / 2 / scale, WORLD.h / 2);
+      placed = sim.spawnNear(def, camRef.current + area.w / 2 / scale, camYRef.current + area.h / 2 / scale);
     } else {
       const { wx, wy } = toWorld(p.x, p.y);
       placed = sim.place(def, sideOf(wx), wx, wy); // bên nào của sân -> đội đó; sai vùng thì place trả null
@@ -525,8 +639,9 @@ export default function App() {
               sim={sim}
               width={area.w}
               height={area.h}
-              scale={scale}
+              scaleRef={scaleRef}
               camRef={camRef}
+              camYRef={camYRef}
               pickedRef={pickedRef}
             />
           </View>
@@ -536,7 +651,7 @@ export default function App() {
       {/* Lớp UI nằm đè lên sân; box-none để vùng trống vẫn cho vuốt xuống sân */}
       {scale > 0 && (
         <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-          <View pointerEvents="none" style={s.topLeft}>
+          <View pointerEvents="none" style={[s.topLeft, hudHidden && s.hudGone]}>
             <View style={s.pill}>
               <View
                 style={[
@@ -552,10 +667,32 @@ export default function App() {
               <Text style={[s.teamCount, { color: '#60a5fa' }]}>Xanh {sim.count(0)}</Text>
               <Text style={s.teamSep}>·</Text>
               <Text style={[s.teamCount, { color: '#f87171' }]}>Đỏ {sim.count(1)}</Text>
+              {planOn && sim.phase === 'fighting' && (sim.planOf(0).kind !== 'none' || sim.planOf(1).kind !== 'none') && (
+                <>
+                  <View style={s.pillDivider} />
+                  <Text style={[s.teamCount, { color: '#60a5fa' }]}>{PLAN_LABEL[sim.planOf(0).kind] || '—'}</Text>
+                  <Text style={s.teamSep}>/</Text>
+                  <Text style={[s.teamCount, { color: '#f87171' }]}>{PLAN_LABEL[sim.planOf(1).kind] || '—'}</Text>
+                </>
+              )}
             </View>
           </View>
 
-          <View pointerEvents="box-none" style={s.topRight}>
+          <Pressable
+            onPress={() => setHudHidden((v) => !v)}
+            style={({ pressed }) => [
+              s.hudBtn,
+              s.hudBtnMuted,
+              s.hideBtn,
+              { opacity: hudHidden ? 0.35 : 1, transform: [{ translateY: pressed ? 1 : 0 }] },
+            ]}
+          >
+            <Text style={s.hudBtnText}>{hudHidden ? '👁' : '🙈 Ẩn'}</Text>
+          </Pressable>
+
+          <View pointerEvents="box-none" style={[s.topRight, { right: 76 }, hudHidden && s.hudGone]}>
+            {/* Hàng ngang: nút Chỉ số + nút Tùy chọn cùng một hàng; menu combo xổ xuống bên dưới, căn phải */}
+            <View pointerEvents="box-none" style={s.topRightBtns}>
             <Pressable
               onPress={() => setEditorOpen(true)}
               style={({ pressed }) => [
@@ -566,44 +703,104 @@ export default function App() {
             >
               <Text style={s.hudBtnText}>⚙ Chỉ số</Text>
             </Pressable>
-            <Pressable
-              onPress={() => setIsMuted(sound.toggleMute())}
-              style={({ pressed }) => [
-                s.hudBtn,
-                isMuted ? s.hudBtnMuted : s.hudBtnGreen,
-                { transform: [{ translateY: pressed ? 1 : 0 }] },
-              ]}
-            >
-              <Text style={s.hudBtnText}>{isMuted ? '🔇 Tắt tiếng' : '🔊 Âm thanh'}</Text>
-            </Pressable>
+            {(() => {
+              const total = 3; // 3 công tắc (Âm thanh / Sự kiện / Kế hoạch); Địa hình & cỏ là nút random nên không tính
+              const active = (!isMuted ? 1 : 0) + (randomEvents ? 1 : 0) + (planOn ? 1 : 0);
+              return (
+                <Pressable
+                  onPress={() => setTogglesOpen((v) => !v)}
+                  style={({ pressed }) => [
+                    s.hudBtn,
+                    active > 0 ? s.hudBtnBlue : s.hudBtnMuted,
+                    { transform: [{ translateY: pressed ? 1 : 0 }] },
+                  ]}
+                >
+                  <Text style={s.hudBtnText}>{`🎛 Tùy chọn (${active}/${total}) ${togglesOpen ? '▴' : '▾'}`}</Text>
+                </Pressable>
+              );
+            })()}
+            </View>
+            {togglesOpen && (
+              <View style={s.comboMenu}>
+                {[
+                  {
+                    key: 'sound',
+                    label: isMuted ? '🔇 Âm thanh' : '🔊 Âm thanh',
+                    on: !isMuted,
+                    onPress: () => setIsMuted(sound.toggleMute()),
+                  },
+                  {
+                    key: 'events',
+                    label: '☄ Sự kiện',
+                    on: randomEvents,
+                    onPress: () => {
+                      const next = !sim.randomEventsEnabled;
+                      sim.setRandomEvents(next);
+                      setRandomEvents(next);
+                      redraw();
+                    },
+                  },
+                  {
+                    key: 'plan',
+                    label: '🧭 Kế hoạch',
+                    on: planOn,
+                    onPress: () => {
+                      const next = !planOverlay.enabled;
+                      planOverlay.enabled = next;
+                      setPlanOn(next);
+                      redraw();
+                    },
+                  },
+                  {
+                    key: 'terrain',
+                    label: '🏔 Địa hình & cỏ',
+                    on: sim.terrainVersion > 0,
+                    badge: sim.terrainVersion > 0 ? sim.terrain.name : 'Random',
+                    disabled: !placing,
+                    // Random địa hình núi/sông/hồ (không thể đi qua) VÀ sinh lại bụi cỏ trong cùng một lần bấm; chỉ lúc đặt quân
+                    onPress: () => {
+                      sim.randomizeTerrain();
+                      sound.play('place');
+                      redraw();
+                    },
+                  },
+                ].map((item) => (
+                  <Pressable
+                    key={item.key}
+                    onPress={item.onPress}
+                    disabled={item.disabled}
+                    style={({ pressed }) => [s.comboItem, pressed && s.comboItemPressed, item.disabled && s.comboItemDisabled]}
+                  >
+                    <Text style={s.comboItemText}>{item.label}</Text>
+                    <View style={[s.comboBadge, item.on ? s.comboBadgeOn : s.comboBadgeOff]}>
+                      <Text style={s.comboBadgeText}>{item.badge ?? (item.on ? 'Bật' : 'Tắt')}</Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </View>
+            )}
           </View>
 
-          {/* Hàng 2 góc phải: công tắc sự kiện ngẫu nhiên. Đặt riêng một hàng (không chung hàng với nút trên) để không đè minimap giữa trên khi màn hình hẹp */}
-          <View pointerEvents="box-none" style={s.topRightRow2}>
-            <Pressable
-              onPress={() => {
-                const next = !sim.randomEventsEnabled;
-                sim.setRandomEvents(next);
-                setRandomEvents(next);
-                redraw();
-              }}
-              style={({ pressed }) => [
-                s.hudBtn,
-                randomEvents ? s.hudBtnAmber : s.hudBtnMuted,
-                { transform: [{ translateY: pressed ? 1 : 0 }] },
-              ]}
-            >
-              <Text style={s.hudBtnText}>{randomEvents ? '☄ Sự kiện: Bật' : '☄ Sự kiện: Tắt'}</Text>
-            </Pressable>
-          </View>
+          {!hudHidden && <Minimap camRef={camRef} camYRef={camYRef} scaleRef={scaleRef} areaW={area.w} areaH={area.h} />}
 
-          <Minimap camRef={camRef} viewW={area.w / scale} />
+          {/* Chữ nổi khi một đội đổi kế hoạch (B16); hết hạn theo đồng hồ thật, ẩn ngoài lúc đang đánh hoặc khi tắt công tắc */}
+          {planOn && sim.phase === 'fighting' && (
+            <View pointerEvents="none" style={s.planToastWrap}>
+              {planToasts.map((tt) =>
+                tt && performance.now() < tt.until ? (
+                  <View key={`plan-toast-${tt.team}`} style={[s.planToast, { borderColor: TEAM_COLOR[tt.team] }]}>
+                    <Text style={[s.planToastText, { color: tt.team === 0 ? '#60a5fa' : '#f87171' }]}>{tt.text}</Text>
+                  </View>
+                ) : null
+              )}
+            </View>
+          )}
 
           {/* Dòng chữ tên chiêu thức nổi bay lên (Floating Combat Skill Text) */}
-          {visibleCastTexts(sim, camRef.current, scale, area.w).map((ev) => {
+          {visibleCastTexts(sim, camRef.current, camYRef.current, scale, area.w, area.h).map((ev) => {
             const age = (sim.tick / 30) - ev.time;
             const sx = (ev.x1 - camRef.current) * scale;
-            const sy = (ev.y1 - 36) * scale - age * 35;
+            const sy = (ev.y1 - 36 - camYRef.current) * scale - age * 35;
             const fade = Math.sin((age / 0.8) * Math.PI);
             const color =
               ev.skillId === 'aeroblast'
@@ -666,7 +863,7 @@ export default function App() {
             </View>
           )}
 
-          <View pointerEvents="box-none" style={s.bottomLeft}>
+          <View pointerEvents="box-none" style={[s.bottomLeft, hudHidden && s.hudGone]}>
             {placing && trayOpen && (
               <View pointerEvents="box-none" style={[s.tray, { maxWidth: Math.max(320, area.w - 40) }]}>
                 {defs.map((d) => (
@@ -711,7 +908,7 @@ export default function App() {
             </View>
           </View>
 
-          <View pointerEvents="box-none" style={s.bottomRight}>
+          <View pointerEvents="box-none" style={[s.bottomRight, hudHidden && s.hudGone]}>
             <PixelBtn
               icon="▶"
               label="Bắt đầu"
@@ -872,20 +1069,24 @@ export default function App() {
   );
 }
 
-/** Dải thu nhỏ cả map: xanh | đường | đỏ, khung trắng = phần đang nhìn thấy. */
-function Minimap({ camRef, viewW }: { camRef: React.MutableRefObject<number>; viewW: number }) {
+/** Minimap 2D cả map: xanh | đường | đỏ, khung trắng = phần đang nhìn thấy (vị trí camX/camY). */
+function Minimap({ camRef, camYRef, scaleRef, areaW, areaH }: { camRef: React.MutableRefObject<number>; camYRef: React.MutableRefObject<number>; scaleRef: React.MutableRefObject<number>; areaW: number; areaH: number }) {
   useRedraw();
   const cam = camRef.current;
-  const W = 200;
+  const camY = camYRef.current;
+  const viewW = areaW / scaleRef.current; // đọc ref mỗi lần vẽ: zoom 2 ngón đổi mà App chưa render lại
+  const viewH = areaH / scaleRef.current;
+  const W = 110; // minimap vuông (sân 1600x1600) nên thu nhỏ để không che quá nhiều màn hình
   const k = W / WORLD.w;
+  const H = WORLD.h * k;
   const roadL = (WORLD.wallX - WORLD.wallW / 2) * k;
   return (
-    <View pointerEvents="none" style={s.miniWrap}>
-      <View style={[s.mini, { width: W }]}>
+    <View pointerEvents="none" style={[s.miniWrap, { marginLeft: -(W / 2 + 6) }]}>
+      <View style={[s.mini, { width: W, height: H }]}>
         <View style={[s.miniSeg, { left: 0, width: roadL, backgroundColor: '#3b82f6' }]} />
         <View style={[s.miniSeg, { left: roadL, width: WORLD.wallW * k, backgroundColor: '#a98255' }]} />
         <View style={[s.miniSeg, { left: roadL + WORLD.wallW * k, right: 0, backgroundColor: '#ef4444' }]} />
-        <View style={[s.miniView, { left: cam * k, width: viewW * k }]} />
+        <View style={[s.miniView, { left: cam * k, width: viewW * k, top: camY * k, height: viewH * k, bottom: undefined }]} />
       </View>
     </View>
   );
@@ -972,8 +1173,44 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0b1120' },
 
   topLeft: { position: 'absolute', top: 10, left: 16 },
-  topRight: { position: 'absolute', top: 10, right: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  topRightRow2: { position: 'absolute', top: 48, right: 16, flexDirection: 'row', alignItems: 'center' },
+  hudGone: { display: 'none' },
+  hideBtn: { position: 'absolute', top: 10, right: 16, zIndex: 30 },
+  topRight: { position: 'absolute', top: 10, right: 16, flexDirection: 'column', alignItems: 'flex-end', gap: 6, zIndex: 20 },
+  topRightBtns: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  comboMenu: {
+    minWidth: 168,
+    backgroundColor: 'rgba(15, 23, 42, 0.95)',
+    borderWidth: 1,
+    borderColor: 'rgba(148, 163, 184, 0.35)',
+    borderRadius: 10,
+    padding: 5,
+    gap: 4,
+  },
+  comboItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 7,
+    gap: 12,
+  },
+  comboItemPressed: { backgroundColor: 'rgba(148, 163, 184, 0.16)' },
+  comboItemDisabled: { opacity: 0.4 },
+  comboItemText: { color: '#f1f5f9', fontWeight: '700', fontSize: 12 },
+  comboBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 },
+  comboBadgeOn: { backgroundColor: 'rgba(34, 197, 94, 0.25)', borderWidth: 1, borderColor: 'rgba(74, 222, 128, 0.5)' },
+  comboBadgeOff: { backgroundColor: 'rgba(100, 116, 139, 0.25)', borderWidth: 1, borderColor: 'rgba(148, 163, 184, 0.35)' },
+  comboBadgeText: { color: '#f8fafc', fontWeight: '800', fontSize: 10 },
+  planToastWrap: { position: 'absolute', top: 44, left: 0, right: 0, alignItems: 'center', gap: 4 },
+  planToast: {
+    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+  },
+  planToastText: { fontWeight: '900', fontSize: 13, letterSpacing: 1 },
   hudBtn: {
     height: 32,
     paddingHorizontal: 11,

@@ -13,8 +13,8 @@ import type { SkillModule } from './skillTypes';
 export const rockSlide: SkillModule = {
   id: 'rock_slide',
   tryCast(host, u, sk, nowSec) {
-    const candidateFoes = host.units.filter(
-      (e) => e.alive && e.team !== u.team && Math.hypot(e.x - u.x, e.y - u.y) <= sk.range + (u.size + e.size) / 2
+    const candidateFoes = host.visibleEnemies(u, nowSec).filter(
+      (e) => Math.hypot(e.x - u.x, e.y - u.y) <= sk.range + (u.size + e.size) / 2
     );
     if (candidateFoes.length < 1) return false;
 

@@ -17,8 +17,8 @@ export const DRAGON_CLAW_DAMAGE_BOOST = 1.15;
 export const dragonClaw: SkillModule = {
   id: 'dragon_claw',
   tryCast(host, u, sk, nowSec) {
-    const nearby = host.units.filter(
-      (e) => e.alive && e.team !== u.team && Math.hypot(e.x - u.x, e.y - u.y) <= sk.range + (u.size + e.size) / 2
+    const nearby = host.visibleEnemies(u, nowSec).filter(
+      (e) => Math.hypot(e.x - u.x, e.y - u.y) <= sk.range + (u.size + e.size) / 2
     );
     if (nearby.length < 1) return false;
     // Khống chế dây chuyền (tactics.ts chainCcFactor): chấm = khoảng cách x hệ số ưu tiên kẻ đang bị nhắm (hệ số 1 khi không ai bị nhắm = vẫn địch gần nhất như cũ)

@@ -1,0 +1,2 @@
+label,size,comp,battles,ticks,meanMs,p50Ms,p95Ms,p99Ms,maxMs,overWarnPct,overBadPct,avgSec,peakEvents,team0Wins,team1Wins,draws,avgSurvivors
+100v100 mixed,100,mixed,2,1500,4.433,4.038,6.854,9.052,32.179,51.67,0.60,25.00,193,0,0,2,133.0

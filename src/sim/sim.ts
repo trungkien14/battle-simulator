@@ -1,9 +1,10 @@
 import { ARENA_MAX_Y, ARENA_MIN_Y, clamp, clampX, clampY, edgeInward } from './arena';
 import { ASSASSIN_SCAN_RANGE, assassinApproachDir, isAssassin, isolationFactor } from './assassin';
+import { assassinWaitBush, buildBushGrid, Bush, BushGrid, canSee, ENABLE_BUSH, findBushAt, generateRandomBushes, nearestBush } from './bush';
 import { applyClassBuffs } from './classBuffs';
-import { allySpreadPush, assassinHoldDistance, assassinRetreatDistance, dangerAvoidDir, dangerSpreadFactor, entersDangerZone, entersMeteorZone, assassinStrikeSignal, backlineHoldDistance, backlineRetreatDistance, backlineRetreatSteer, blitzkriegTargetFactor, DIVE_SCAN_RANGE, diveActive, diveTargetFactor, fighterAssassinPlan, fighterAssassinTargetFactor, isFighterAssassin, isPillarCaster, meteorSpreadFactor, NO_PLAN, PEEL_HOLD_SEC, peelRetreatDir, peelTarget, PINCER_FLANK_MAX_MULT, pincerFlankSide, pincerWings, RETREAT_CHASE_MAX_SEC, RETREAT_LOCKOUT_SEC, RETREAT_MAX_SEC, retreatChased, retreatDir, retreatShouldContinue, retreatShouldStart, selectTeamPlan, SPREAD_STEP_FRAC, targetClassFactor } from './tactics';
+import { AMBUSH_BAIT_MARGIN, AMBUSH_LOCKOUT_SEC, assignAmbushBushes, buildPeelCache, clearAmbushPins, isAmbushBait, peelTargetCached, allySpreadPush, assassinHoldDistance, assassinRetreatDistance, BACKLINE_RETREAT_SLACK, dangerAvoidDir, dangerSpreadFactor, entersDangerZone, entersMeteorZone, assassinStrikeSignal, backlineHoldDistance, backlineRetreatDistance, backlineRetreatSteer, blitzkriegReleasesHold, blitzkriegTargetFactor, DIVE_SCAN_RANGE, diveActive, diveTargetFactor, fighterAssassinPlan, fighterAssassinTargetFactor, isFighterAssassin, isPillarCaster, isPincerCenter, meteorSpreadFactor, NO_PLAN, PEEL_HOLD_SEC, peelRetreatDir, PINCER_FLANK_MAX_MULT, PINCER_FLANK_SPREAD, pincerFlankSide, pincerWingHoldDistance, pincerWings, PLAN_EVAL_INTERVAL, RETREAT_CHASE_MAX_SEC, RETREAT_LOCKOUT_SEC, RETREAT_MAX_SEC, retreatChased, retreatDir, retreatShouldContinue, retreatShouldStart, selectTeamPlan, shouldSpringAmbush, SPREAD_STEP_FRAC, targetClassFactor } from './tactics';
 import { performBasicAttack } from './basicAttack';
-import type { TeamPlan, WingCount } from './tactics';
+import type { PeelCache, TeamPlan, WingCount } from './tactics';
 import { applyDebuff, isImmune, mitigate } from './combat';
 import { endDioMuda, updateDioMuda } from './dioMuda';
 import {
@@ -27,6 +28,8 @@ import {
   OBSTACLE_SIZE_MULT,
 } from './constants';
 import { mulberry32 } from './rng';
+import { buildNav, FLAT_LAYOUT, generateTerrain, navSteer } from './terrain';
+import type { TerrainLayout, TerrainNav } from './terrain';
 import { computeAuraSlow, tryRebirth, updatePassive } from './passives';
 import { CROWD_RADIUS, OUTER_GUARD_FRAC, pillarShouldKite, RANGED_HOLD_FRAC, rangedMove } from './rangedOrbit';
 import { castReadySkills, resolveChargedSkill, updateDash, updateMegaEvolution, updateRoadRollerCharge } from './skills';
@@ -69,6 +72,13 @@ const OBSTACLE_CROWD_RADIUS = 90;
 const OBSTACLE_CRASH_HP_FRAC = 0.05 * 1.1;
 const OBSTACLE_CRASH_STUN = 0.5;
 
+/** Pha TẬP HỢP đầu trận (theo đội): quân đi tới bụi cỏ gần nhất cùng phía (đội không có bụi: điểm tập kết = tâm đội lúc Bắt đầu) rồi chờ; đủ RALLY_QUORUM quân vào chỗ hoặc quá RALLY_MAX_SEC thì THẢ = chốt `assassinStrike` (tái dùng luật giữ hàng, không thêm luật đi riêng). Quân có địch trong RALLY_DEFEND_DIST, đã mất máu hoặc dính choáng/làm chậm thì thôi chờ (tự vệ). ENABLE_RALLY = false: bỏ hẳn pha này. */
+const ENABLE_RALLY = true;
+const RALLY_QUORUM = 0.7;
+const RALLY_MAX_SEC = 10;
+const RALLY_DEFEND_DIST = 90;
+const RALLY_POINT_RADIUS = 60;
+
 /**
  * Hệ số nhân chu kỳ rơi thiên thạch theo thời gian trận: 1 lúc đầu, giảm tuyến tính tới METEOR_INTERVAL_MIN_SCALE sau METEOR_RAMP_SECONDS giây, rồi giữ nguyên.
  * Thuần hàm của nowSec (không rng) nên replay vẫn tất định.
@@ -99,12 +109,29 @@ export class Sim implements SkillHost {
   private roster: Unit[] = [];
   castEvents: SkillCastEvent[] = [];
   obstacles: Obstacle[] = [];
+  bushes: Bush[] = [];
+  /** Công tắc của người chơi: bật/tắt bụi cỏ (B20). Là cài đặt nên start()/restartBattle()/clearAll() KHÔNG reset. Đổi qua `setBushesEnabled`. */
+  bushesEnabled = ENABLE_BUSH;
+  /** Tăng mỗi khi `bushes` thay đổi để lớp render cache lại `SkPicture` bụi cỏ. */
+  bushVersion = 0;
+  /** Bụi vừa sinh, CHƯA lọc địa hình; `bushes` = bản đã bỏ các cụm đè lên địa hình (xem `applyBushFilter`). */
+  private bushesAll: Bush[] = [];
+  /** Địa hình KHÔNG thể đi qua (núi, sông, hồ; xem terrain.ts) do nút "Địa hình" sinh ngẫu nhiên. Là cài đặt người chơi: start()/restartBattle()/clearAll() KHÔNG reset, chỉ `randomizeTerrain` đổi (và chỉ lúc placing). */
+  terrain: TerrainLayout = FLAT_LAYOUT;
+  /** Tăng mỗi khi `terrain` đổi để lớp render cache lại `SkPicture` địa hình. */
+  terrainVersion = 0;
+  /** Lưới dẫn đường A* của địa hình hiện tại; null = sân phẳng (không tốn chi phí dẫn đường). */
+  private terrainNav: TerrainNav | null = null;
+  /** Các hình tròn địa hình dưới dạng `Obstacle` cố định (id ÂM, không hết hạn, cứng từ giây 0) để dùng lại va chạm/hất văng/né đá của đá thường; luôn nằm trong `obstacles`. Đếm đá tự sinh phải qua `obstacleCount()` (chỉ tính id > 0). */
+  private terrainObstacles: Obstacle[] = [];
+  /** Luồng rng riêng cho địa hình: không ăn vào rng chính nên bấm nút Địa hình không đổi chuỗi số ngẫu nhiên của trận. */
+  private terrainRng: () => number;
   meteors: MeteorEvent[] = [];
   /** Công tắc của người chơi: false = KHÔNG sinh thêm sự kiện ngẫu nhiên của môi trường (thiên thạch + đá tự sinh). Là cài đặt, không phải trạng thái trận nên start()/restartBattle()/clearAll() KHÔNG reset. Đổi qua `setRandomEvents`. */
   randomEventsEnabled = true;
   private nextObstacleAt = 2;
   private nextObstacleId = 1;
-  private nextMeteorAt = METEOR_START_SEC; // viên đầu tiên rơi từ giây METEOR_START_SEC (23)
+  private nextMeteorAt = METEOR_START_SEC; // viên đầu tiên rơi từ giây METEOR_START_SEC (28)
   private nextMeteorId = 1;
   deathEvents: DeathEvent[] = [];
   maxBudget = 500;
@@ -118,23 +145,62 @@ export class Sim implements SkillHost {
   private nextId = 1;
   /** Tín hiệu "sát thủ được lao vào" theo đội (chốt true một lần trong trận, xem tactics.ts assassinStrikeSignal). Reset ở start(). */
   private assassinStrike: [boolean, boolean] = [false, false];
+  /** Đội còn đang ở pha tập hợp đầu trận (xem RALLY_*). Bật ở `start()`, tắt khi `updateRally` báo thả. */
+  private rallyActive: [boolean, boolean] = [false, false];
+  /** Bụi cùng phía của từng đội (lọc 1 lần ở `start()`: bụi không đổi trong trận) và điểm tập kết dự phòng khi đội không có bụi. */
+  private rallyBushes: [Bush[], Bush[]] = [[], []];
+  private rallyPoint: [{ x: number; y: number }, { x: number; y: number }] = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
+  /** Bảng hậu tuyến bị áp sát cho peel, dựng 1 lần đầu mỗi tick (tactics.ts buildPeelCache) để `pickTarget` không quét O(N^2) cho từng quân. */
+  private peelCache: PeelCache = [[], []];
+  /** Nguồn aura làm chậm (Black Kyurem còn sống), lọc 1 lần đầu mỗi tick để `computeAuraSlow` duyệt danh sách ngắn (thường rỗng) thay vì toàn bộ quân cho từng quân. */
+  private auraSources: Unit[] = [];
+  /** Có vùng `danger` nào còn hiệu lực không: false = bỏ qua mọi kiểm `entersDangerZone`/`dangerAvoidDir` (kết quả chắc chắn là không chặn/không né). Cache theo (tick, số castEvents): chiêu đẩy thêm event giữa tick thì quét lại nên cùng kết quả bản cũ; không đổi thì O(1). */
+  private get dangerActive(): boolean {
+    if (this.dangerScanTick !== this.tick || this.dangerScanLen !== this.castEvents.length) {
+      this.dangerScanTick = this.tick;
+      this.dangerScanLen = this.castEvents.length;
+      this.dangerScanOn = false;
+      for (const ev of this.castEvents) {
+        const z = ev.danger;
+        if (z && this.dangerNowSec >= z.fromSec && this.dangerNowSec < z.untilSec) {
+          this.dangerScanOn = true;
+          break;
+        }
+      }
+    }
+    return this.dangerScanOn;
+  }
+  private dangerNowSec = 0;
+  private dangerScanTick = -1;
+  private dangerScanLen = -1;
+  private dangerScanOn = false;
   /** Kế hoạch tấn công theo ĐỘI (bộ chọn một kế hoạch/đội, xem tactics.ts `selectTeamPlan`). Tính lại đầu `step()` mỗi PLAN_EVAL_INTERVAL, khóa PLAN_LOCK_DURATION; reset ở `start()`. */
   private teamPlans: [TeamPlan, TeamPlan] = [NO_PLAN, NO_PLAN];
   /** Số đồng đội mỗi cánh trên/dưới của đội, chỉ có khi kế hoạch đội là 'pincer' (tính lại đầu mỗi `step()`, xem tactics.ts `pincerWings`); null = bọc sườn theo luật chẵn/lẻ id cũ. */
   private pincerWingCounts: [WingCount | null, WingCount | null] = [null, null];
+  /** Mốc hết khóa sau khi kết thúc kế hoạch 'ambush' (chặn hai đội mai phục lặp lại vô hạn). Reset ở `start()`. */
+  private ambushLockoutUntil: [number, number] = [0, 0];
   private byId = new Map<number, Unit>(); // tra nhanh unit theo id (dùng giữ mục tiêu)
   private roadToggle: Team = 0; // luân phiên đội khi tâm màn hình nằm trên dải đường giữa
   private rng: () => number;
   /** Luồng rng riêng cho né đòn: không ăn vào rng chính nên thứ tự số ngẫu nhiên của phần còn lại (chọn mục tiêu, đá, crit...) không đổi. */
   private dodgeRng: () => number;
+  /** Luồng rng riêng cho bụi cỏ: tách khỏi rng chính để bật/tắt bụi không lệch replay phần còn lại. */
+  private bushRng: () => number;
+  private bushGrid: BushGrid = { cells: [] };
+  private bushById = new Map<number, Bush>();
   // Spatial hash: grids[team][cellIndex] = danh sách unit trong ô
   private grids: Unit[][][] = [[], []];
   /** Vector dùng chung cho enemyCrowdPush (tránh cấp object mỗi tick mỗi quân). */
   private crowdPushScratch = { x: 0, y: 0 };
 
-  constructor(seed = 1) {
+  /** `seed` = seed trận (rng chính, né đòn): giữ cố định để replay/test tất định. `envSeed` = seed riêng cho địa hình + bụi cỏ (mặc định = seed, nên script headless không đổi); App truyền seed ngẫu nhiên để mỗi lần mở app ra map khác. */
+  constructor(seed = 1, envSeed = seed) {
     this.rng = mulberry32(seed);
     this.dodgeRng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
+    this.bushRng = mulberry32((envSeed ^ 0x517cc1b7) >>> 0);
+    this.terrainRng = mulberry32((envSeed ^ 0x2545f491) >>> 0);
+    this.refreshBushes();
   }
 
   // ---- Giao diện SkillHost: phần sim mà các chiêu trong skills/ được phép dùng ----
@@ -155,9 +221,98 @@ export class Sim implements SkillHost {
     if (!on) this.meteors = this.meteors.filter((m) => m.landed);
   }
 
+  private refreshBushes() {
+    this.bushesAll = this.bushesEnabled ? generateRandomBushes(this.bushRng) : [];
+    this.applyBushFilter();
+  }
+
+  /** Lọc `bushesAll` bỏ cụm bụi đè lên địa hình rồi dựng lại lưới tra cứu. Không dùng rng. */
+  private applyBushFilter() {
+    const t = this.terrainObstacles;
+    this.bushes = t.length === 0 ? this.bushesAll : this.bushesAll.filter((b) => !t.some((o) => Math.hypot(b.x - o.x, b.y - o.y) < b.r * 0.8 + o.r));
+    this.bushGrid = buildBushGrid(this.bushes);
+    this.bushById.clear();
+    for (const b of this.bushes) this.bushById.set(b.id, b);
+    this.bushVersion++;
+  }
+
+  /** Bật/tắt bụi cỏ (B20). Là cài đặt của người chơi nên không reset khi Chơi lại/Xóa quân. */
+  setBushesEnabled(on: boolean) {
+    if (!ENABLE_BUSH) on = false;
+    this.bushesEnabled = on;
+    this.refreshBushes();
+  }
+
+  /** Quân kích thước `size` đặt tại (x,y) có đè lên địa hình không (bán kính quân = nửa cạnh). */
+  private inTerrain(x: number, y: number, size: number): boolean {
+    const t = this.terrainObstacles;
+    for (let i = 0; i < t.length; i++) {
+      const o = t[i];
+      const m = o.r + size / 2;
+      const dx = x - o.x;
+      if (dx >= m || dx <= -m) continue;
+      const dy = y - o.y;
+      if (dx * dx + dy * dy < m * m) return true;
+    }
+    return false;
+  }
+
+  /** Đẩy điểm (x,y) ra khỏi mọi hình tròn địa hình (tối đa 4 lượt vì các hình tròn chồng nhau thành dải). */
+  private pushOutOfTerrain(x: number, y: number, size: number): { x: number; y: number } {
+    const t = this.terrainObstacles;
+    let px = x;
+    let py = y;
+    for (let pass = 0; pass < 4; pass++) {
+      let moved = false;
+      for (let i = 0; i < t.length; i++) {
+        const o = t[i];
+        const m = o.r + size / 2 + 2;
+        const dx = px - o.x;
+        const dy = py - o.y;
+        const d = Math.hypot(dx, dy) || 0.0001;
+        if (d >= m) continue;
+        px += (dx / d) * (m - d);
+        py += (dy / d) * (m - d);
+        moved = true;
+      }
+      if (!moved) break;
+    }
+    return { x: px, y: py };
+  }
+
+  /**
+   * Nút "Địa hình": sinh bố cục địa hình KHÔNG thể đi qua mới (núi, sông, hồ; terrain.ts, rng riêng) - CHỈ lúc `placing`.
+   * Quân đã đặt đè lên địa hình mới được đẩy ra qua `moveUnit` (vẫn nằm trong nửa sân của đội, `spawnX/Y` cập nhật); bụi cỏ cũng được sinh lại rồi lọc bỏ cụm đè địa hình.
+   * Trả tên bố cục (hoặc tên hiện tại nếu không đang placing).
+   */
+  randomizeTerrain(): string {
+    if (this.phase !== 'placing') return this.terrain.name;
+    this.terrain = generateTerrain(this.terrainRng);
+    const blobs = this.terrain.blobs;
+    this.terrainNav = blobs.length > 0 ? buildNav(blobs) : null;
+    this.terrainObstacles = blobs.map((b, i) => ({ id: -(i + 1), x: b.x, y: b.y, r: b.r, bornAt: 0, solidAt: 0, expireAt: Infinity }));
+    this.obstacles = this.terrainObstacles.slice(); // đang placing: trong `obstacles` chỉ có địa hình
+    this.terrainVersion++;
+    for (const u of this.units) if (u.alive) this.moveUnit(u, u.x, u.y);
+    this.refreshBushes(); // sinh lại cả bụi cỏ cùng lúc với địa hình (bushRng riêng); refreshBushes đã gọi applyBushFilter
+    return this.terrain.name;
+  }
+
+  /** Kế hoạch đội hiện tại của `team` (CHỈ ĐỌC): lớp hiển thị kế hoạch (render/planOverlay.ts, App.tsx) dùng; không đổi trạng thái sim, không rng. */
+  planOf(team: Team): Readonly<TeamPlan> {
+    return this.teamPlans[team];
+  }
+
+  /** Số đồng đội mỗi cánh trên/dưới của `team` khi kế hoạch là 'pincer' (CHỈ ĐỌC); null = không có (kế hoạch khác hoặc hết địch). */
+  wingsOf(team: Team): Readonly<WingCount> | null {
+    return this.pincerWingCounts[team];
+  }
+
   /** Số chướng ngại vật hiện có (chiêu tạo đá kiểm tra trần OBSTACLE_MAX). */
   obstacleCount(): number {
-    return this.obstacles.length;
+    let n = 0;
+    for (const o of this.obstacles) if (o.id > 0) n++; // địa hình (id âm) không tính vào trần OBSTACLE_MAX
+    return n;
   }
 
   /** Thêm một chướng ngại vật do chiêu tạo ra; sim cấp id. */
@@ -179,6 +334,7 @@ export class Sim implements SkillHost {
     if (this.phase !== 'placing') return false;
     const h = size / 2;
     if (y < ARENA_MIN_Y || y > ARENA_MAX_Y) return false;
+    if (this.inTerrain(x, y, size)) return false;
     const wallLeft = WORLD.wallX - WORLD.wallW / 2;
     const wallRight = WORLD.wallX + WORLD.wallW / 2;
     return team === 0 ? x - h >= 0 && x + h <= wallLeft : x - h >= wallRight && x + h <= WORLD.w;
@@ -246,8 +402,9 @@ export class Sim implements SkillHost {
     const wallRight = WORLD.wallX + WORLD.wallW / 2;
     const minX = u.team === 0 ? h : wallRight + h;
     const maxX = u.team === 0 ? wallLeft - h : WORLD.w - h;
-    u.x = clamp(x, minX, maxX);
-    u.y = clampY(y, u.size);
+    const p = this.pushOutOfTerrain(clamp(x, minX, maxX), clampY(y, u.size), u.size); // kéo quân qua địa hình thì trượt quanh vật cản thay vì chồng lên
+    u.x = clamp(p.x, minX, maxX);
+    u.y = clampY(p.y, u.size);
     u.spawnX = u.x;
     u.spawnY = u.y;
   }
@@ -276,6 +433,7 @@ export class Sim implements SkillHost {
         for (let t = 0; t < SHUFFLE_TRIES; t++) {
           const x = minX + this.rng() * (maxX - minX);
           const y = ARENA_MIN_Y + this.rng() * (ARENA_MAX_Y - ARENA_MIN_Y);
+          if (this.inTerrain(x, y, u.size)) continue; // điểm rơi vào núi/sông: bốc lại
           // khoảng hở tới quân gần nhất (hình vuông, trục nào xa hơn thì tính trục đó); >= 0 = không chồng
           let gap = Infinity;
           for (const p of placed) {
@@ -315,6 +473,7 @@ export class Sim implements SkillHost {
     const step = def.size + 4;
     // quân là hình vuông -> trùng khi cả hai trục cùng gần hơn (tổng nửa cạnh + khe 2)
     const free = (x: number, y: number) => {
+      if (this.inTerrain(x, y, def.size)) return false;
       for (const u of this.units) {
         if (!u.alive) continue;
         const m = (u.size + def.size) / 2 + 2;
@@ -384,9 +543,27 @@ export class Sim implements SkillHost {
     if (this.count(0) === 0 || this.count(1) === 0) return;
     this.phase = 'fighting';
     this.assassinStrike = [false, false];
+    this.rallyActive = [ENABLE_RALLY, ENABLE_RALLY];
+    this.rallyBushes = [this.bushes.filter((b) => sideOf(b.x) === 0), this.bushes.filter((b) => sideOf(b.x) === 1)];
+    for (const tm of [0, 1] as const) {
+      let sx = 0;
+      let sy = 0;
+      let n = 0;
+      for (const u of this.units) {
+        if (u.alive && u.team === tm) {
+          sx += u.x;
+          sy += u.y;
+          n++;
+        }
+      }
+      this.rallyPoint[tm] = n > 0 ? this.pushOutOfTerrain(sx / n, sy / n, 0) : { x: WORLD.wallX, y: WORLD.h / 2 };
+    }
     this.teamPlans = [NO_PLAN, NO_PLAN];
     this.pincerWingCounts = [null, null];
-    this.obstacles = [];
+    this.ambushLockoutUntil = [0, 0];
+    for (const u of this.units) u.ambushBushId = undefined;
+    this.obstacles = this.terrainObstacles.slice(); // đá cũ bị xóa nhưng địa hình giữ nguyên
+    this.terrainNav?.routes.clear();
     this.meteors = [];
     this.nextObstacleAt = 2;
     this.nextMeteorAt = METEOR_START_SEC;
@@ -398,7 +575,8 @@ export class Sim implements SkillHost {
    * hồi phục toàn bộ máu, năng lượng, hiệu ứng và đưa về phase placing có tường.
    */
   restartBattle() {
-    this.obstacles = [];
+    this.obstacles = this.terrainObstacles.slice();
+    this.terrainNav?.routes.clear();
     this.meteors = [];
     this.nextMeteorAt = METEOR_START_SEC;
     this.units = [...this.roster]; // đưa quân đã chết trong trận trở lại sân (step() đã lọc chúng khỏi units)
@@ -437,6 +615,9 @@ export class Sim implements SkillHost {
       u.retreatRestUntil = undefined;
       u.retreatReadyAt = undefined;
       u.auraSlow = undefined;
+      u.bushId = undefined;
+      u.revealUntil = undefined;
+      u.ambushBushId = undefined;
       u.kyuremDrRemaining = undefined;
       if (u.baseStats) {
         u.stats = { ...u.baseStats };
@@ -449,12 +630,14 @@ export class Sim implements SkillHost {
     this.wallActive = true;
     this.winner = null;
     this.tick = 0;
+    this.refreshBushes();
   }
 
   /** Xoá sạch toàn bộ quân trên sân và đặt lại trạng thái placing trống. */
   clearAll() {
     this.timeStop = undefined;
-    this.obstacles = [];
+    this.obstacles = this.terrainObstacles.slice();
+    this.terrainNav?.routes.clear();
     this.meteors = [];
     this.units = [];
     this.roster = [];
@@ -464,6 +647,42 @@ export class Sim implements SkillHost {
     this.wallActive = true;
     this.winner = null;
     this.tick = 0;
+    this.refreshBushes();
+  }
+
+  /** Quân đã vào chỗ chờ chưa: có bụi cùng phía thì phải ĐANG trong bụi; đội không có bụi thì trong RALLY_POINT_RADIUS quanh điểm tập kết. Quân đang tự vệ tính là xong (không kéo tụt tỉ lệ). Quá RALLY_MAX_SEC thì thả bất kể. Trả true = THẢ. Thuần đọc, không rng. */
+  private updateRally(tm: Team, nowSec: number): boolean {
+    if (nowSec >= RALLY_MAX_SEC) return true;
+    const p = this.rallyPoint[tm];
+    const hasBush = this.rallyBushes[tm].length > 0;
+    let total = 0;
+    let ready = 0;
+    for (const u of this.units) {
+      if (!u.alive || u.team !== tm) continue;
+      total++;
+      if (hasBush ? u.bushId !== undefined : Math.hypot(u.x - p.x, u.y - p.y) <= RALLY_POINT_RADIUS) ready++;
+      else if (this.rallyDefending(u)) ready++;
+    }
+    return total === 0 || ready >= total * RALLY_QUORUM;
+  }
+
+  /** Quân thôi chờ ở pha tập hợp: đã mất máu, đang dính hiệu ứng (choáng/làm chậm) hoặc có địch trong RALLY_DEFEND_DIST (quét lưới địch quanh quân, không quét toàn bộ). */
+  private rallyDefending(u: Unit): boolean {
+    if (u.hp < u.maxHp || (u.effects !== undefined && u.effects.length > 0)) return true;
+    const g = this.grids[1 - u.team];
+    const span = Math.ceil(RALLY_DEFEND_DIST / CELL);
+    const cx = cellX(u.x);
+    const cy = cellY(u.y);
+    for (let gy = Math.max(0, cy - span); gy <= Math.min(ROWS - 1, cy + span); gy++) {
+      for (let gx = Math.max(0, cx - span); gx <= Math.min(COLS - 1, cx + span); gx++) {
+        const cell = g[gy * COLS + gx];
+        if (!cell) continue;
+        for (const e of cell) {
+          if (e.alive && Math.hypot(e.x - u.x, e.y - u.y) <= RALLY_DEFEND_DIST) return true;
+        }
+      }
+    }
+    return false;
   }
 
   reset() {
@@ -515,13 +734,40 @@ export class Sim implements SkillHost {
     this.rebuildGrids();
     this.byId.clear();
     for (const e of this.units) this.byId.set(e.id, e);
+    this.peelCache = buildPeelCache(this.units, (e) => isImmune(e, nowSec));
+    this.auraSources.length = 0;
+    this.dangerNowSec = nowSec;
+    this.dangerScanTick = -1; // buộc quét lại ở lần hỏi đầu tick (castEvents vừa được lọc)
+    const hasLiving: [boolean, boolean] = [false, false];
+    const checkBush = this.bushesEnabled && this.bushes.length > 0;
+    for (const e of this.units) {
+      if (!e.alive) continue;
+      hasLiving[e.team] = true;
+      if (e.defId === 'black_kyurem') this.auraSources.push(e);
+      e.bushId = checkBush ? findBushAt(this.bushGrid, e.x, e.y) : undefined;
+    }
 
     // Sát thủ chờ đúng lúc (tactics.ts): khi đủ tín hiệu thì cả đội lao vào, chốt một lần (không quay lại chờ)
     for (const tm of [0, 1] as const) {
+      if (this.rallyActive[tm] && this.updateRally(tm, nowSec)) {
+        this.rallyActive[tm] = false;
+        this.assassinStrike[tm] = true; // thả: cả đội cùng tiến qua luật giữ hàng sẵn có (hậu tuyến/sát thủ hết bị giữ)
+      }
       if (!this.assassinStrike[tm] && assassinStrikeSignal(tm, this.units, this.castEvents, nowSec, (id) => this.byId.get(id))) {
         this.assassinStrike[tm] = true;
       }
-      this.teamPlans[tm] = selectTeamPlan(tm, this.units, this.teamPlans[tm], nowSec); // kế hoạch đội (BLITZKRIEG hoặc PINCER, chỉ một): chỉ tính lại mỗi PLAN_EVAL_INTERVAL và khóa PLAN_LOCK_DURATION, chưa tới nhịp thì trả lại đối tượng cũ
+      if (this.teamPlans[tm].kind === 'ambush' && shouldSpringAmbush(tm, this.units, this.bushById, this.assassinStrike[tm], nowSec, this.teamPlans[tm])) {
+        this.teamPlans[tm] = { kind: 'none', band: -1, lockUntil: nowSec, evalAt: nowSec + PLAN_EVAL_INTERVAL };
+        this.ambushLockoutUntil[tm] = nowSec + AMBUSH_LOCKOUT_SEC;
+        clearAmbushPins(tm, this.units);
+      }
+      const prevKind = this.teamPlans[tm].kind;
+      this.teamPlans[tm] = selectTeamPlan(tm, this.units, this.teamPlans[tm], nowSec, checkBush ? this.bushes : [], this.ambushLockoutUntil[tm]); // kế hoạch đội (BLITZKRIEG, AMBUSH hoặc PINCER, chỉ một)
+      if (this.teamPlans[tm].kind === 'ambush') {
+        assignAmbushBushes(tm, this.units, this.bushes);
+      } else if (prevKind === 'ambush') {
+        clearAmbushPins(tm, this.units);
+      }
       this.pincerWingCounts[tm] = this.teamPlans[tm].kind === 'pincer' ? pincerWings(tm, this.units) : null; // gọng kìm: đếm đồng đội mỗi cánh MỖI tick (trạng thái hiện tại, không rng)
     }
 
@@ -609,7 +855,7 @@ export class Sim implements SkillHost {
 
       // Cập nhật hiệu ứng trạng thái (choáng / làm chậm) + aura làm chậm (Black Kyurem)
       let isStunned = false;
-      u.auraSlow = computeAuraSlow(u, this.units);
+      u.auraSlow = computeAuraSlow(u, this.auraSources); // chỉ Black Kyurem mới là nguồn nên truyền danh sách đã lọc (cùng kết quả, không quét toàn bộ quân)
       let speedMult = 1.0 - u.auraSlow;
       if (u.effects && u.effects.length > 0) {
         for (const ef of u.effects) {
@@ -668,7 +914,7 @@ export class Sim implements SkillHost {
       }
 
       // Né CHỦ ĐỘNG vùng danger của chiêu AoE địch (B1, tactics.ts dangerAvoidDir): đang đứng trong vùng thì chạy ra. Bỏ qua quân miễn 100% sát thương (không cần né) và quân vừa bắt đầu tụ lực. Thiên thạch (khối trên) vẫn ưu tiên hơn.
-      if (this.castEvents.length > 0 && !u.chargingSkill && !isImmune(u, nowSec)) {
+      if (this.dangerActive && !u.chargingSkill && !isImmune(u, nowSec)) {
         const dangerAvoid = dangerAvoidDir(u, this.castEvents, nowSec);
         if (dangerAvoid) {
           const dangerStep = u.stats.moveSpeed * speedMult * dt;
@@ -678,9 +924,74 @@ export class Sim implements SkillHost {
         }
       }
 
+      // Pha tập hợp đầu trận: chưa thả và chưa bị áp sát/dính đòn thì đi tới bụi gần nhất (hoặc điểm tập kết) với tốc độ gốc rồi đứng chờ; né thiên thạch/danger ở trên vẫn ưu tiên hơn
+      if (this.rallyActive[u.team] && !this.rallyDefending(u)) {
+        const rb = nearestBush(this.rallyBushes[u.team], u.x, u.y);
+        const gx = rb ? rb.x : this.rallyPoint[u.team].x;
+        const gy = rb ? rb.y : this.rallyPoint[u.team].y;
+        const rd = Math.hypot(gx - u.x, gy - u.y);
+        if (rb ? u.bushId === undefined : rd > RALLY_POINT_RADIUS) {
+          const rNav = this.terrainNav ? navSteer(this.terrainNav, u.id, u.x, u.y, gx, gy, this.tick) : null;
+          const rStep = Math.min(u.stats.moveSpeed * speedMult * dt, rd);
+          const rx = clampX(u.x + (rNav ? rNav.x : (gx - u.x) / (rd || 0.0001)) * rStep, u.size);
+          const ry = clampY(u.y + (rNav ? rNav.y : (gy - u.y) / (rd || 0.0001)) * rStep, u.size);
+          if (!entersMeteorZone(rx, ry, u.size, this.meteors, nowSec) && (!this.dangerActive || isImmune(u, nowSec) || !entersDangerZone(u, rx, ry, this.castEvents, nowSec))) {
+            u.x = rx;
+            u.y = ry;
+          }
+        }
+        continue;
+      }
+
       const t = this.pickTarget(u, nowSec);
       u.targetId = t ? t.id : undefined;
-      if (!t) continue;
+      if (this.teamPlans[u.team].kind === 'ambush' && checkBush && u.ambushBushId !== undefined) {
+        const ab = this.bushById.get(u.ambushBushId);
+        if (ab) {
+          const bait = isAmbushBait(u);
+          if (bait || u.bushId !== ab.id) {
+            const gx = bait ? clampX(ab.x + (u.team === 0 ? 1 : -1) * (ab.r + u.size / 2 + AMBUSH_BAIT_MARGIN), u.size) : ab.x;
+            const gy = bait ? clampY(ab.y, u.size) : ab.y;
+            const bdx = gx - u.x;
+            const bdy = gy - u.y;
+            const bd = Math.hypot(bdx, bdy);
+            if (bd > 6) {
+              const bStep = Math.min(u.stats.moveSpeed * speedMult * dt, bd);
+              const bx = clampX(u.x + (bdx / bd) * bStep, u.size);
+              const by = clampY(u.y + (bdy / bd) * bStep, u.size);
+              if (!entersMeteorZone(bx, by, u.size, this.meteors, nowSec) && (!this.dangerActive || isImmune(u, nowSec) || !entersDangerZone(u, bx, by, this.castEvents, nowSec))) {
+                u.x = bx;
+                u.y = by;
+              }
+            }
+          }
+          if (bait && t && u.cd <= 0 && Math.hypot(t.x - u.x, t.y - u.y) <= u.stats.attackRange + (u.size + t.size) / 2) {
+            performBasicAttack(this, u, t, nowSec);
+          }
+          continue;
+        }
+      }
+      if (!t) {
+        // Fallback bụi cỏ (B20.2): còn địch sống nhưng tất cả đang ẩn -> tiến về tâm bụi gần nhất
+        if (checkBush && hasLiving[1 - u.team]) {
+          const b = nearestBush(this.bushes, u.x, u.y);
+          if (b) {
+            const bdx = b.x - u.x;
+            const bdy = b.y - u.y;
+            const bd = Math.hypot(bdx, bdy);
+            if (bd > 6) {
+              const bStep = Math.min(u.stats.moveSpeed * speedMult * dt, bd);
+              const bx = clampX(u.x + (bdx / bd) * bStep, u.size);
+              const by = clampY(u.y + (bdy / bd) * bStep, u.size);
+              if (!this.dangerActive || isImmune(u, nowSec) || !entersDangerZone(u, bx, by, this.castEvents, nowSec)) {
+                u.x = bx;
+                u.y = by;
+              }
+            }
+          }
+        }
+        continue;
+      }
       const dx = t.x - u.x;
       const dy = t.y - u.y;
       const dist = Math.hypot(dx, dy) || 0.0001;
@@ -694,7 +1005,7 @@ export class Sim implements SkillHost {
         const rtX = clampX(u.x + rdir.x * rs, u.size);
         const rtY = clampY(u.y + rdir.y * rs, u.size);
         // Bước rút cũng không được VÀO vùng danger (nếu không: rút vào -> khối né đầu tick đẩy ra -> rút vào... rung ở biên vùng). Bị chặn thì đứng yên tick này.
-        if (!entersDangerZone(u, rtX, rtY, this.castEvents, nowSec)) {
+        if (!this.dangerActive || !entersDangerZone(u, rtX, rtY, this.castEvents, nowSec)) {
           u.x = rtX;
           u.y = rtY;
         }
@@ -706,10 +1017,11 @@ export class Sim implements SkillHost {
           // Cận chiến: cùng một luật với lúc tiến (đi thẳng vào mục tiêu) nên ở ranh giới tầm đánh không đổi hướng mỗi tick (hết rung), và áp sát tới chạm thân
           if (dist > contact) {
             const meleeSpeed = (u.dragonDanceUntil && nowSec < u.dragonDanceUntil) ? 1.25 : 1.0;
+            const mNav = this.terrainNav ? navSteer(this.terrainNav, u.id, u.x, u.y, t.x, t.y, this.tick) : null; // địch trong tầm nhưng nằm sau núi/sông: vòng qua lối đi
             const mStep = Math.min(u.stats.moveSpeed * speedMult * meleeSpeed * dt, dist - contact);
-            const mvx = clampX(u.x + (dx / dist) * mStep, u.size);
-            const mvy = clampY(u.y + (dy / dist) * mStep, u.size);
-            if (isImmune(u, nowSec) || !entersDangerZone(u, mvx, mvy, this.castEvents, nowSec)) {
+            const mvx = clampX(u.x + (mNav ? mNav.x : dx / dist) * mStep, u.size);
+            const mvy = clampY(u.y + (mNav ? mNav.y : dy / dist) * mStep, u.size);
+            if (!this.dangerActive || isImmune(u, nowSec) || !entersDangerZone(u, mvx, mvy, this.castEvents, nowSec)) {
               u.x = mvx;
               u.y = mvy;
             }
@@ -756,7 +1068,7 @@ export class Sim implements SkillHost {
             const fs = u.stats.moveSpeed * speedMult * rangedDanceMult * dt;
             const fx = u.x + flee.x * fs;
             const fy = u.y + flee.y * fs;
-            if (Math.hypot(t.x - fx, t.y - fy) <= reach * OUTER_GUARD_FRAC && !entersMeteorZone(fx, fy, u.size, this.meteors, nowSec) && !entersDangerZone(u, fx, fy, this.castEvents, nowSec)) {
+            if (Math.hypot(t.x - fx, t.y - fy) <= reach * OUTER_GUARD_FRAC && !entersMeteorZone(fx, fy, u.size, this.meteors, nowSec) && !(this.dangerActive && entersDangerZone(u, fx, fy, this.castEvents, nowSec))) {
               mvX = flee.x * fs;
               mvY = flee.y * fs;
             }
@@ -764,7 +1076,7 @@ export class Sim implements SkillHost {
           // Tầm xa trong tầm đánh: orbit/kiting/giãn không được bước vào vùng danger (cùng lý do với nhánh tiến quân); bị chặn thì đứng yên tick này và vẫn đánh thường
           const rgX = clampX(u.x + mvX, u.size);
           const rgY = clampY(u.y + mvY, u.size);
-          if (isImmune(u, nowSec) || !entersDangerZone(u, rgX, rgY, this.castEvents, nowSec)) {
+          if (!this.dangerActive || isImmune(u, nowSec) || !entersDangerZone(u, rgX, rgY, this.castEvents, nowSec)) {
             u.x = rgX;
             u.y = rgY;
           }
@@ -809,7 +1121,9 @@ export class Sim implements SkillHost {
         // Flanking: Bọc sườn mở rộng tự nhiên (độ lệch đến 75px), giúp đội hình dàn trải đều, không co cụm ở giữa
         // Gọng kìm (kế hoạch đội 'pincer', tactics.ts): mọi quân đang tiến đều bọc sườn, chọn cánh (trên/dưới tâm địch) ÍT đồng đội hơn thay vì chẵn/lẻ id; cùng số hạng bọc sườn, trần PINCER_FLANK_MAX_MULT
         const pincerWing = this.pincerWingCounts[u.team];
-        const shouldFlank = pincerWing !== null || u.id % 2 === 1;
+        // B17: gọng kìm có TRUNG TÂM giữ chân (tiền tuyến đi thẳng giữ trục giữa, không bọc sườn); chỉ còn quân CÁNH bọc sườn. Đội không có quân cánh nào (toàn tiền tuyến) thì giữ luật cũ: mọi quân bọc sườn.
+        const pincerCenter = pincerWing !== null && pincerWing.upper + pincerWing.lower > 0 && isPincerCenter(u);
+        const shouldFlank = pincerWing !== null ? !pincerCenter : u.id % 2 === 1;
         let flX = 0;
         let flY = 0;
         if (shouldFlank) {
@@ -820,8 +1134,8 @@ export class Sim implements SkillHost {
           const pdx = -dy / dist;
           const pdy = dx / dist;
           const orient = pincerWing && pdy < 0 ? -1 : 1; // gọng kìm: lật vector vuông góc để thành phần y cùng dấu với cánh đã chọn (luật cũ giữ nguyên)
-          const currentOffset = Math.abs(u.y - t.y);
-          const flankSpreadFactor = Math.max(0, 1 - currentOffset / 75);
+          const currentOffset = Math.abs(u.y - (pincerWing ? pincerWing.pivotY : t.y));
+          const flankSpreadFactor = Math.max(0, 1 - currentOffset / (pincerWing ? PINCER_FLANK_SPREAD : 75));
           const flankWeight = Math.min(pincerWing ? PINCER_FLANK_MAX_MULT : 0.45, (dist - reach) / (reach * 2)) * flankSpreadFactor;
           flX = pdx * flankSide * orient * flankWeight;
           flY = pdy * flankSide * orient * flankWeight;
@@ -831,18 +1145,43 @@ export class Sim implements SkillHost {
         const moveY0 = (dy / dist) * 0.75 + flY * 0.55 + spY * 0.55;
         // Sát thủ (Dio): đi vòng rìa cụm địch rồi mới lao vào (xem assassin.ts), thay vì đi thẳng vào trung tâm
         const asn = isAssassin(u) ? assassinApproachDir(this.units, u, t, dist, reach) : null;
-        const moveX = asn ? asn.x + spX * 0.3 : moveX0;
-        const moveY = asn ? asn.y + spY * 0.3 : moveY0;
+        // Địa hình (terrain.ts): đường thẳng tới mục tiêu bị núi/sông chắn thì đi theo đường A* quanh vật cản; navSteer trả null khi không bị chắn -> giữ nguyên luật đi cũ
+        const navDir = this.terrainNav ? navSteer(this.terrainNav, u.id, u.x, u.y, t.x, t.y, this.tick) : null;
+        const moveX = navDir ? navDir.x : asn ? asn.x + spX * 0.3 : moveX0;
+        const moveY = navDir ? navDir.y : asn ? asn.y + spY * 0.3 : moveY0;
         const mlen = Math.hypot(moveX, moveY) || 1;
         const ddSpeed = (u.dragonDanceUntil && nowSec < u.dragonDanceUntil) ? 1.25 : 1.0;
         const baseStep = Math.min(u.stats.moveSpeed * speedMult * ddSpeed * dt, dist - (isMelee ? contact : reach * RANGED_HOLD_FRAC));
         // Hậu tuyến (Pháp sư/Xạ thủ/Hỗ trợ) không tiến quá gần mục tiêu hơn tiền tuyến đồng đội + khoảng đệm (xem tactics.ts)
-        const hold = backlineHoldDistance(u, t, this.units, this.assassinStrike[u.team]) ?? assassinHoldDistance(u, t, this.units, this.assassinStrike[u.team]);
+        const teamStrike = this.assassinStrike[u.team];
+        const holdFree = teamStrike || blitzkriegReleasesHold(this.teamPlans[u.team]); // B18: kế hoạch Blitzkrieg THẢ giữ hàng của hậu tuyến + sát thủ (như đã có tín hiệu lao vào) để cả đội xông cùng lúc; hết kế hoạch thì luật giữ hàng áp lại (không chốt)
+        const asnHold = isAssassin(u) && !holdFree ? assassinHoldDistance(u, t, this.units, false) : null;
+        // B20.4: sát thủ chờ `assassinStrike` nép vào bụi gần nhất (nếu đã trong bụi thì đứng yên chờ)
+        if (checkBush && asnHold !== null) {
+          if (u.bushId !== undefined) continue;
+          const hideBush = assassinWaitBush(u, t, asnHold, this.bushes, BACKLINE_RETREAT_SLACK);
+          if (hideBush) {
+            const bdx = hideBush.x - u.x;
+            const bdy = hideBush.y - u.y;
+            const bd = Math.hypot(bdx, bdy);
+            if (bd > 1) {
+              const bStep = Math.min(u.stats.moveSpeed * speedMult * ddSpeed * dt, bd);
+              const bx = clampX(u.x + (bdx / bd) * bStep, u.size);
+              const by = clampY(u.y + (bdy / bd) * bStep, u.size);
+              if (!entersMeteorZone(bx, by, u.size, this.meteors, nowSec) && (!this.dangerActive || isImmune(u, nowSec) || !entersDangerZone(u, bx, by, this.castEvents, nowSec))) {
+                u.x = bx;
+                u.y = by;
+              }
+            }
+            continue;
+          }
+        }
+        const hold = backlineHoldDistance(u, t, this.units, holdFree) ?? asnHold ?? pincerWingHoldDistance(u, t, this.units, teamStrike, pincerWing !== null && pincerWing.upper + pincerWing.lower > 0); // cánh gọng kìm tập kết ở sườn tới khi trung tâm giao chiến (B17)
         const step = hold === null ? baseStep : Math.max(0, Math.min(baseStep, dist - hold));
         // Hậu tuyến đứng lố phía trước tiền tuyến (ví dụ lúc đặt quân) thì tự lùi về đường giữ thay vì đứng yên (tactics.ts backlineRetreatDistance); lùi thẳng ra xa mục tiêu
         const over = Math.max(
-          backlineRetreatDistance(u, t, this.units, dist, this.assassinStrike[u.team]),
-          assassinRetreatDistance(u, t, this.units, dist, this.assassinStrike[u.team]), // sát thủ xếp đầu hàng cũng lùi về tập hợp sau tiền tuyến đến khi có tín hiệu lao vào
+          backlineRetreatDistance(u, t, this.units, dist, holdFree),
+          assassinRetreatDistance(u, t, this.units, dist, holdFree), // sát thủ xếp đầu hàng cũng lùi về tập hợp sau tiền tuyến đến khi có tín hiệu lao vào (hoặc kế hoạch Blitzkrieg thả giữ hàng)
         );
         // Che chắn (peel) NGOÀI tầm: hậu tuyến bị áp sát thì rút về tiền tuyến dù mục tiêu chưa tới tầm đánh. Không được bước lọt vào vạch giữ (reach*RANGED_HOLD_FRAC) để hợp đồng hai pha khớp, và không bước vào vùng thiên thạch. Bỏ qua `hold` #3 (an toàn hơn giữ hàng).
         const flee = peelRetreatDir(u, this.units);
@@ -850,7 +1189,7 @@ export class Sim implements SkillHost {
           const fs = u.stats.moveSpeed * speedMult * ddSpeed * dt;
           const fx = u.x + flee.x * fs;
           const fy = u.y + flee.y * fs;
-          if (Math.hypot(t.x - fx, t.y - fy) >= (isMelee ? contact : reach * RANGED_HOLD_FRAC) && !entersMeteorZone(fx, fy, u.size, this.meteors, nowSec) && !entersDangerZone(u, fx, fy, this.castEvents, nowSec)) {
+          if (Math.hypot(t.x - fx, t.y - fy) >= (isMelee ? contact : reach * RANGED_HOLD_FRAC) && !entersMeteorZone(fx, fy, u.size, this.meteors, nowSec) && !(this.dangerActive && entersDangerZone(u, fx, fy, this.castEvents, nowSec))) {
             u.x = clampX(fx, u.size);
             u.y = clampY(fy, u.size);
             continue;
@@ -862,7 +1201,7 @@ export class Sim implements SkillHost {
           const bx = clampX(u.x + bd.x * bs, u.size);
           const by = clampY(u.y + bd.y * bs, u.size);
           // Không lùi vào vùng thiên thạch đang cảnh báo (cùng luật với peel); đứng yên tick này, luật né thiên thạch đầu tick lo phần thoát
-          if (!entersMeteorZone(bx, by, u.size, this.meteors, nowSec) && !entersDangerZone(u, bx, by, this.castEvents, nowSec)) {
+          if (!entersMeteorZone(bx, by, u.size, this.meteors, nowSec) && !(this.dangerActive && entersDangerZone(u, bx, by, this.castEvents, nowSec))) {
             u.x = bx;
             u.y = by;
           }
@@ -870,7 +1209,7 @@ export class Sim implements SkillHost {
           // Không bước VÀO vùng danger (cùng luật với bước rút): nếu không, quân vừa chạy ra sẽ bị luật tiến quân kéo lại rồi lại chạy ra (rung ở biên vùng suốt Road Roller 4.6s). Quân miễn thương thì cứ đi.
           const apX = clampX(u.x + (moveX / mlen) * step, u.size);
           const apY = clampY(u.y + (moveY / mlen) * step, u.size);
-          if (isImmune(u, nowSec) || !entersDangerZone(u, apX, apY, this.castEvents, nowSec)) {
+          if (!this.dangerActive || isImmune(u, nowSec) || !entersDangerZone(u, apX, apY, this.castEvents, nowSec)) {
             u.x = apX;
             u.y = apY;
           }
@@ -950,19 +1289,19 @@ export class Sim implements SkillHost {
   private pickTarget(u: Unit, nowSec: number): Unit | null {
     const cur = u.targetId !== undefined ? this.byId.get(u.targetId) : undefined;
     // Che chắn (peel, tactics.ts): tanker gần nhất bỏ khóa cũ để lao vào địch đang áp sát hậu tuyến; chỉ đổi khi khác mục tiêu đang giữ và giữ mới PEEL_HOLD_SEC
-    const peel = peelTarget(u, this.units, cur, (e) => isImmune(e, nowSec));
-    if (peel) {
+    const peel = peelTargetCached(u, this.peelCache, cur, (e) => isImmune(e, nowSec));
+    if (peel && canSee(u, peel, nowSec)) {
       if (peel.id !== u.targetId) u.retargetAt = nowSec + PEEL_HOLD_SEC;
       return peel;
     }
-    // Đang giữ mục tiêu thì giữ tiếp, TRỪ khi mục tiêu vừa miễn thương (mất khóa 2.5s để đổi sang người đánh được)
-    if (cur && cur.alive && !isImmune(cur, nowSec) && u.retargetAt !== undefined && nowSec < u.retargetAt) return cur;
-    const nearest = this.nearestEnemy(u);
+    // Đang giữ mục tiêu thì giữ tiếp (kể cả trong bụi nhưng đang lộ), TRỪ khi mục tiêu vừa miễn thương hoặc vừa ẩn vào bụi
+    if (cur && cur.alive && !isImmune(cur, nowSec) && canSee(u, cur, nowSec) && u.retargetAt !== undefined && nowSec < u.retargetAt) return cur;
+    const nearest = this.nearestVisibleEnemy(u, nowSec);
     if (!nearest) return null;
-    // Mốc vùng gần = địch gần nhất KHÔNG miễn thương; nếu ai cũng miễn thương thì đành đánh người gần nhất
+    // Mốc vùng gần = địch gần nhất nhìn thấy được KHÔNG miễn thương; nếu ai cũng miễn thương thì đành đánh người gần nhất
     let nearestOpenD = Infinity;
     for (const e of this.units) {
-      if (!e.alive || e.team === u.team || isImmune(e, nowSec)) continue;
+      if (!e.alive || e.team === u.team || isImmune(e, nowSec) || !canSee(u, e, nowSec)) continue;
       nearestOpenD = Math.min(nearestOpenD, Math.hypot(e.x - u.x, e.y - u.y));
     }
     if (nearestOpenD === Infinity) return nearest;
@@ -977,7 +1316,7 @@ export class Sim implements SkillHost {
     let bestScore = Infinity;
     const lookup = (id: number) => this.byId.get(id);
     for (const e of this.units) {
-      if (!e.alive || e.team === u.team || isImmune(e, nowSec)) continue; // bỏ qua người đang miễn 100% sát thương
+      if (!e.alive || e.team === u.team || isImmune(e, nowSec) || !canSee(u, e, nowSec)) continue; // bỏ qua người đang miễn 100% sát thương hoặc ẩn trong bụi
       const d = Math.hypot(e.x - u.x, e.y - u.y);
       if (d > limit) continue;
       const hpFrac = e.maxHp > 0 ? Math.max(0, e.hp) / e.maxHp : 1;
@@ -997,7 +1336,7 @@ export class Sim implements SkillHost {
    * tỷ lệ mật độ quân), còn lại rải đều toàn sân để chỗ vắng vẫn có xác suất nhỏ. Thử tối đa 14 lần tìm chỗ trống.
    */
   private spawnObstacle(nowSec: number) {
-    if (this.obstacles.length >= OBSTACLE_MAX) return;
+    if (this.obstacleCount() >= OBSTACLE_MAX) return;
     const alive = this.units.filter((u) => u.alive);
     if (alive.length === 0) return;
     const r = OBSTACLE_R_MIN + this.rng() * (OBSTACLE_R_MAX - OBSTACLE_R_MIN);
@@ -1146,7 +1485,7 @@ export class Sim implements SkillHost {
       chargeDuration: 0.8,
     });
 
-    if (this.obstacles.length < OBSTACLE_MAX) {
+    if (this.obstacleCount() < OBSTACLE_MAX) {
       this.addObstacle({
         x: m.x,
         y: m.y,
@@ -1254,6 +1593,7 @@ export class Sim implements SkillHost {
         const dx = u.x - o.x;
         const dy = u.y - o.y;
         const min = o.r + u.size * 0.4;
+        if (dx >= min || dx <= -min || dy >= min || dy <= -min) continue; // loại nhanh (địa hình có hàng trăm hình tròn)
         const d = Math.hypot(dx, dy) || 0.0001;
         if (d >= min) continue;
         const nx = dx / d;
@@ -1288,6 +1628,42 @@ export class Sim implements SkillHost {
       const i = cellY(u.y) * COLS + cellX(u.x);
       (g[i] ||= []).push(u);
     }
+  }
+
+  /** Danh sách địch còn sống mà `u` nhìn thấy được (tính bụi cỏ `canSee`). */
+  visibleEnemies(u: Unit, nowSec: number): Unit[] {
+    return this.units.filter((e) => e.alive && e.team !== u.team && canSee(u, e, nowSec));
+  }
+
+  /** Tìm địch gần nhất mà `u` nhìn thấy được (tính bụi cỏ `canSee`). */
+  private nearestVisibleEnemy(u: Unit, nowSec: number): Unit | null {
+    const g = this.grids[1 - u.team];
+    const cx = cellX(u.x);
+    const cy = cellY(u.y);
+    let best: Unit | null = null;
+    let bd = Infinity;
+    for (let r = 0; r <= MAX_RING; r++) {
+      if (best && (r - 1) * CELL > bd) break;
+      for (let gy = cy - r; gy <= cy + r; gy++) {
+        if (gy < 0 || gy >= ROWS) continue;
+        const edgeRow = gy === cy - r || gy === cy + r;
+        for (let gx = cx - r; gx <= cx + r; gx++) {
+          if (gx < 0 || gx >= COLS) continue;
+          if (!edgeRow && gx !== cx - r && gx !== cx + r) continue;
+          const cell = g[gy * COLS + gx];
+          if (!cell) continue;
+          for (const e of cell) {
+            if (!e.alive || !canSee(u, e, nowSec)) continue;
+            const d = Math.hypot(e.x - u.x, e.y - u.y);
+            if (d < bd) {
+              bd = d;
+              best = e;
+            }
+          }
+        }
+      }
+    }
+    return best;
   }
 
   /**

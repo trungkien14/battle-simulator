@@ -39,15 +39,25 @@ function engageIsSafe(host: SkillHost, u: Unit, lx: number, ly: number): boolean
 export function updateDash(host: SkillHost, u: Unit, nowSec: number) {
   const dashSk = u.skills?.find((s) => s.id === 'dash');
   if (!dashSk || u.chargingSkill || u.mana < dashSk.manaCost || (u.skillCds?.[dashSk.id] ?? 0) > 0) return;
-  const foe = host.nearestEnemy(u);
-  if (!foe) return;
+  const visible = host.visibleEnemies(u, nowSec);
+  if (visible.length < 1) return;
+  let foe = visible[0];
+  let minD2 = (foe.x - u.x) ** 2 + (foe.y - u.y) ** 2;
+  for (let i = 1; i < visible.length; i++) {
+    const e = visible[i];
+    const d2 = (e.x - u.x) ** 2 + (e.y - u.y) ** 2;
+    if (d2 < minD2) {
+      minD2 = d2;
+      foe = e;
+    }
+  }
 
   const fdx = foe.x - u.x;
   const fdy = foe.y - u.y;
   const fd = Math.hypot(fdx, fdy) || 0.0001;
   const reachD = u.stats.attackRange + (u.size + foe.size) / 2;
   // Lao tới (engage) nhắm mục tiêu chiến thuật cho Sát thủ + Pháp sư (diveTarget); lùi/thoát thân vẫn tính theo địch gần nhất `foe`
-  const eng = diveTarget(u, host.units, foe);
+  const eng = diveTarget(u, visible, foe);
   const edx = eng.x - u.x;
   const edy = eng.y - u.y;
   const ed = Math.hypot(edx, edy) || 0.0001;

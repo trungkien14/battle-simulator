@@ -35,6 +35,23 @@ export function castMaxAge(ev: SkillCastEvent): number {
 
 /** Trần số VFX nặng vẽ cùng lúc (chiêu rẻ protect/mega_charging không tính). */
 const MAX_HEAVY_CASTS = 6; // Phiên 168: 10 -> 6 (giảm node Skia khi giao tranh đông; chưa đo FPS, nếu VFX bị mất thấy rõ thì tăng lại 8)
+/** Trần riêng cho VFX spam tần suất cao để tránh bùng nổ khi đông quân (vd 20v20 Dio). */
+const MAX_SPAM_CASTS = 24;
+
+const SPAM_CAST_IDS = new Set(['muda_hit', 'road_roller_muda', 'dodge']);
+const CHEAP_CAST_IDS = new Set([
+  'protect',
+  'mega_charging',
+  'time_stop',
+  'road_roller',
+  'muda_barrage',
+  'kyurem_basic_aoe',
+]);
+
+function capTail(events: SkillCastEvent[], max: number): SkillCastEvent[] {
+  const drop = events.length - max;
+  return drop > 0 ? events.slice(drop) : events;
+}
 
 /**
  * Chọn VFX cần dựng cho khung này. Lọc TRƯỚC khi áp trần: bỏ sự kiện đã hết hạn và nằm ngoài khung nhìn,
@@ -43,25 +60,16 @@ const MAX_HEAVY_CASTS = 6; // Phiên 168: 10 -> 6 (giảm node Skia khi giao tra
 export function visibleCasts(sim: Sim, viewL: number, viewR: number): SkillCastEvent[] {
   const nowSec = sim.tick / 30;
   const cheap: SkillCastEvent[] = [];
+  const spam: SkillCastEvent[] = [];
   const heavy: SkillCastEvent[] = [];
   for (const ev of sim.castEvents) {
     const age = nowSec - ev.time;
     if (age < 0 || age > castMaxAge(ev)) continue;
     if (ev.endedAt !== undefined && nowSec >= ev.endedAt) continue; // mọi mục tiêu đã né: cắt VFX trúng đòn
     if (Math.max(ev.x1, ev.x2) + 90 < viewL || Math.min(ev.x1, ev.x2) - 90 > viewR) continue;
-    if (
-      ev.skillId === 'protect' ||
-      ev.skillId === 'mega_charging' ||
-      ev.skillId === 'time_stop' ||
-      ev.skillId === 'road_roller' ||
-      ev.skillId === 'muda_barrage' ||
-      ev.skillId === 'road_roller_muda' ||
-      ev.skillId === 'muda_hit' ||
-      ev.skillId === 'dodge' ||
-      ev.skillId === 'kyurem_basic_aoe'
-    ) cheap.push(ev);
+    if (SPAM_CAST_IDS.has(ev.skillId)) spam.push(ev);
+    else if (CHEAP_CAST_IDS.has(ev.skillId)) cheap.push(ev);
     else heavy.push(ev);
   }
-  const drop = Math.max(0, heavy.length - MAX_HEAVY_CASTS);
-  return drop > 0 ? cheap.concat(heavy.slice(drop)) : cheap.concat(heavy);
+  return cheap.concat(capTail(spam, MAX_SPAM_CASTS), capTail(heavy, MAX_HEAVY_CASTS));
 }

@@ -13,10 +13,10 @@ import type { SkillModule } from './skillTypes';
 export const dragonAscent: SkillModule = {
   id: 'dragon_ascent',
   tryCast(host, u, sk, nowSec) {
-    const allEnemies = host.units.filter((e) => e.alive && e.team !== u.team);
+    const allEnemies = host.visibleEnemies(u, nowSec);
     if (allEnemies.length < 1) return false;
     allEnemies.sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y));
-    const target = diveTarget(u, host.units, allEnemies[0]); // Sát thủ + Pháp sư: lao xuống mục tiêu pickTarget (máu thấp/lẻ) thay vì địch gần nhất; quân khác vẫn gần nhất
+    const target = diveTarget(u, allEnemies, allEnemies[0]); // Sát thủ + Pháp sư: lao xuống mục tiêu pickTarget (máu thấp/lẻ) thay vì địch gần nhất; quân khác vẫn gần nhất
     if (assassinMageDiveBlocked(u, target, host.units)) return false; // Sát thủ + Pháp sư (Rayquaza): không lao từ xa xuống giữa cụm địch đông (tactics.ts)
 
     const ddx = target.x - u.x;

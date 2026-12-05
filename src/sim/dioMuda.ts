@@ -1,3 +1,4 @@
+import { BUSH_REVEAL_SEC, canSee } from './bush';
 import { blockedByProtect, dodgeAttack, mitigate } from './combat';
 import { PROTECT_BASIC_COST } from './constants';
 import { boostOutgoing, vampirismHeal } from './passives';
@@ -13,14 +14,14 @@ const MUDA_DURATION = 1.35;
 /** Tầm với của Muda tới `e` (tâm-tâm): CÙNG công thức với tầm đánh thường trong sim.step nên "đủ tầm đánh" luôn = "đấm trúng". */
 const reachOf = (u: Unit, e: Unit) => u.stats.attackRange + (u.size + e.size) / 2;
 
-/** Mục tiêu cho Muda: giữ mục tiêu cũ nếu còn sống và trong tầm, không thì chọn địch gần nhất trong tầm; không ai trong tầm -> null. */
-function pickBarrageTarget(sim: Sim, u: Unit): Unit | null {
+/** Mục tiêu cho Muda: giữ mục tiêu cũ nếu còn sống, nhìn thấy và trong tầm, không thì chọn địch gần nhất nhìn thấy trong tầm; không ai trong tầm -> null. */
+function pickBarrageTarget(sim: Sim, u: Unit, nowSec: number): Unit | null {
   const cur = u.targetId ? sim.units.find((t) => t.id === u.targetId && t.alive && t.team !== u.team) : null;
-  if (cur && Math.hypot(cur.x - u.x, cur.y - u.y) <= reachOf(u, cur)) return cur;
+  if (cur && canSee(u, cur, nowSec) && Math.hypot(cur.x - u.x, cur.y - u.y) <= reachOf(u, cur)) return cur;
   let best: Unit | null = null;
   let bestD = Infinity;
   for (const e of sim.units) {
-    if (!e.alive || e.team === u.team) continue;
+    if (!e.alive || e.team === u.team || !canSee(u, e, nowSec)) continue;
     const d = Math.hypot(e.x - u.x, e.y - u.y);
     if (d <= reachOf(u, e) && d < bestD) {
       best = e;
@@ -56,13 +57,14 @@ export function endDioMuda(sim: Sim, u: Unit, nowSec: number) {
 export function updateDioMuda(sim: Sim, u: Unit, nowSec: number) {
   if (u.defId !== 'dio' || !u.mudaBarrageUntil) return;
 
-  // Kiểm tra tầm mỗi tick: không còn địch trong tầm -> dừng ngay
-  const target = pickBarrageTarget(sim, u);
+  // Kiểm tra tầm mỗi tick: không còn địch nhìn thấy trong tầm -> dừng ngay
+  const target = pickBarrageTarget(sim, u, nowSec);
   if (!target) {
     endDioMuda(sim, u, nowSec);
     return;
   }
   u.targetId = target.id;
+  u.revealUntil = Math.max(u.revealUntil ?? 0, nowSec + BUSH_REVEAL_SEC);
 
   // Hết 1 đợt đấm mà vẫn còn địch trong tầm: nối đợt mới ngay tại tick này
   if (nowSec >= u.mudaBarrageUntil) {
