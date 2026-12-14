@@ -428,7 +428,7 @@
     "size": 26,
     "cost": 120,
     "stats": {
-      "maxHp": 420,
+      "maxHp": 380,
       "physicalAttack": 5,
       "magicAttack": 12,
       "maxMana": 100,

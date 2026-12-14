@@ -7,9 +7,10 @@
 4. Mỗi dòng Sổ việc: việc | vì sao | file/vị trí | ưu tiên.
 5. Kiến trúc/quyết định thiết kế -> CONTEXT.md, không ghi ở đây.
 
-## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 259
+## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 260
 
 ### A. Nợ KIỂM CHỨNG (làm trước khi thêm tính năng)
+- [A36] CHƯA KIỂM CHỨNG (Phiên 260): Cresselia `maxHp` 420 -> 380 (`units.json`); Moonlight hồi `u.maxHp * 0.1` cho mọi đồng đội trong tầm (`MOONLIGHT_CASTER_MAX_HP_HEAL_FRAC`, `src/sim/skills/moonlight.ts`), bỏ số hạng `magicAttack*multiplier` và 7% máu người nhận; trường `multiplier` 2.5 của moonlight trong `units.json` nay không còn được đọc. Cần `npm run typecheck`; 10% do người dùng chốt (~38 máu/lần), chỉnh cân bằng = sửa hằng số. | `src/sim/skills/moonlight.ts`, `src/data/units.json` | THẤP
 
 ### B. Tính năng/cải tiến CHƯA LÀM (chỉ làm khi bạn yêu cầu, từng cái một)
 - [B26] Black Kyurem đánh lâu mà không dùng Fusion Bolt (người dùng báo Phiên 249, ĐÃ ĐIỀU TRA Phiên 250, CHƯA SỬA, chưa chạy thử): NGUYÊN NHÂN (đọc tĩnh): `castReadySkills` tung chiêu đầu tiên theo thứ tự khai báo có đủ mana+hết hồi+`tryCast` true. Quân spawn mana 0, hồi `manaRegen/5` ~2.9/s => ~16s mới đủ 45. Ice Beam (45 mana, tầm 150, `tryCast` gần như luôn true) luôn chạm ngưỡng trước và tự tung, mana về ~0 nên không bao giờ lên 55 cho Freeze Shock/Fusion Bolt. Khi có đủ 55 thì Freeze Shock (khai báo trước, tầm 100, hồi 8s) luôn chiếm; Fusion Bolt (tầm 110) chỉ có cơ hội khi địch gần nhất cách 100-110px. CẦN CHỐT HƯỚNG SỬA (xem các phương án trong báo cáo Phiên 250). Chưa kiểm: `performBasicAttack` có cộng mana khi đánh không (chưa đọc `basicAttack.ts`). | `src/sim/skills/fusionBolt.ts`, `src/sim/skills/index.ts`, `src/data/units.json` | TRUNG BÌNH
@@ -117,5 +118,6 @@
 - Phiên 257: tầm Moonlight và Safeguard của Cresselia còn 60px (3 ô) trong `src/data/units.json` (xem A34). Chưa chạy typecheck.
 - Phiên 258: scale thiên thạch (dame cộng thêm, số viên/đợt, chu kỳ) chỉ áp khi chênh quân > 9: `METEOR_SCALE_MIN_GAP` (`constants.ts`), `meteorGapSeverity` + `resolveMeteorImpact` (`sim.ts`) (xem A35). Chưa chạy typecheck.
 - Phiên 259: Learning.md: phân loại 66 câu hỏi vào 6 chủ đề (theo danh mục từ khóa), gộp còn 61 câu (bỏ 5 câu trùng ý). Không đổi code.
+- Phiên 260: Cresselia `maxHp` 380; Moonlight hồi theo 10% máu tối đa của Cresselia cho đồng đội (xem A36). Chưa chạy typecheck.
 ## Ghi chú kỹ thuật
 - Sát thương áp ngay trong tick nên thứ tự duyệt unit có ảnh hưởng nhỏ (deterministic theo id).
