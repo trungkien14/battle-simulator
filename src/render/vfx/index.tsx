@@ -23,6 +23,9 @@ import { renderWhirlwind } from './whirlwind';
 import { renderFreezeShock } from './freezeShock';
 import { renderFusionBolt } from './fusionBolt';
 import { renderIceBeam } from './iceBeam';
+import { renderMoonlight } from './moonlight';
+import { renderSafeguard } from './safeguard';
+import { renderPsychic } from './psychic';
 import type { CastVfxContext, CastVfxRenderer } from './vfxTypes';
 
 export type { CastVfxContext, CastVfxRenderer } from './vfxTypes';
@@ -60,6 +63,9 @@ const CAST_VFX: Record<string, CastVfxRenderer> = {
   freeze_shock: renderFreezeShock,
   fusion_bolt: renderFusionBolt,
   ice_beam: renderIceBeam,
+  moonlight: renderMoonlight,
+  safeguard: renderSafeguard,
+  psychic: renderPsychic,
 };
 
 /**

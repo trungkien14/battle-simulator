@@ -22,6 +22,9 @@ const teleport_1 = require("./teleport");
 const freezeShock_1 = require("./freezeShock");
 const fusionBolt_1 = require("./fusionBolt");
 const iceBeam_1 = require("./iceBeam");
+const moonlight_1 = require("./moonlight");
+const safeguard_1 = require("./safeguard");
+const psychic_1 = require("./psychic");
 const whirlwind_1 = require("./whirlwind");
 var dash_1 = require("./dash");
 Object.defineProperty(exports, "updateDash", { enumerable: true, get: function () { return dash_1.updateDash; } });
@@ -52,6 +55,9 @@ const SKILL_MODULES = [
     freezeShock_1.freezeShock,
     fusionBolt_1.fusionBolt,
     iceBeam_1.iceBeam,
+    moonlight_1.moonlight,
+    safeguard_1.safeguard,
+    psychic_1.psychic,
 ];
 const BY_ID = new Map(SKILL_MODULES.map((m) => [m.id, m]));
 /**

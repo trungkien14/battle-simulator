@@ -18,6 +18,9 @@ import { teleport } from './teleport';
 import { freezeShock } from './freezeShock';
 import { fusionBolt } from './fusionBolt';
 import { iceBeam } from './iceBeam';
+import { moonlight } from './moonlight';
+import { safeguard } from './safeguard';
+import { psychic } from './psychic';
 import type { SkillHost, SkillModule } from './skillTypes';
 import { whirlwind } from './whirlwind';
 
@@ -49,6 +52,9 @@ const SKILL_MODULES: SkillModule[] = [
   freezeShock,
   fusionBolt,
   iceBeam,
+  moonlight,
+  safeguard,
+  psychic,
 ];
 
 const BY_ID = new Map<string, SkillModule>(SKILL_MODULES.map((m) => [m.id, m]));

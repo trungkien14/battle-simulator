@@ -120,7 +120,7 @@ function updateDioMuda(sim, u, nowSec) {
         if (!(0, combat_1.dodgeAttack)(sim, target, nowSec) && !(0, combat_1.blockedByProtect)(target, nowSec, constants_1.PROTECT_BASIC_COST)) {
             const effectiveArmor = Math.max(0, target.stats.armor * (1 - Math.min(1, u.stats.armorPierce)));
             const rawDmg = Math.max(1, Math.round((u.stats.physicalAttack * 0.28) - (effectiveArmor * 0.12)));
-            const finalDmg = (0, combat_1.mitigate)(target, (0, passives_1.boostOutgoing)(u, rawDmg));
+            const finalDmg = (0, combat_1.mitigate)(target, (0, passives_1.boostOutgoing)(u, rawDmg), false, combat_1.SAFEGUARD_DIO_BASIC_HIT_COST);
             const dealt = Math.min(finalDmg, Math.max(0, target.hp)); // máu địch thực sự mất (không tính overkill)
             target.hp -= finalDmg;
             (0, passives_1.vampirismHeal)(u, dealt); // passive Vampirism (Dio)

@@ -1,5 +1,5 @@
 import { BUSH_REVEAL_SEC } from './bush';
-import { blockedByProtect, dodgeAttack, KYUREM_BASIC_DR_DURATION, mitigate } from './combat';
+import { blockedByProtect, dodgeAttack, KYUREM_BASIC_DR_DURATION, mitigate, SAFEGUARD_BASIC_HIT_COST } from './combat';
 import { PROTECT_BASIC_COST } from './constants';
 import { boostOutgoing, onCrit } from './passives';
 import type { SkillHost } from './skills';
@@ -44,7 +44,7 @@ function applyBasicHit(host: BasicAttackHost, attacker: Unit, target: Unit, nowS
   const effectiveMagicDefense = Math.max(0, target.stats.magicDefense * (1 - Math.min(1, attacker.stats.magicPierce)));
   const magicDamage = Math.max(0, attacker.stats.magicAttack - effectiveMagicDefense);
 
-  const totalDamage = mitigate(target, boostOutgoing(attacker, Math.max(1, Math.round(physicalDamage + magicDamage))));
+  const totalDamage = mitigate(target, boostOutgoing(attacker, Math.max(1, Math.round(physicalDamage + magicDamage))), false, SAFEGUARD_BASIC_HIT_COST);
   target.hp -= totalDamage;
   target.hurtUntil = nowSec + 0.25;
   host.hitOccurred = true;

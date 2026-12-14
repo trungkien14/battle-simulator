@@ -22,6 +22,7 @@ const PORTRAITS: Record<string, any> = {
   regigigas: require('./assets/units/regigigas/portrait.png'),
   dio: require('./assets/units/dio/portrait.png'),
   black_kyurem: require('./assets/units/black_kyurem/portrait.png'),
+  cresselia: require('./assets/units/cresselia/portrait.png'),
 };
 /**
  * Căn khung riêng cho chân dung có mặt lệch tâm (ảnh gốc 64x64, không sửa được file): phóng `zoom` lần quanh tâm rồi dời để
@@ -651,7 +652,7 @@ export default function App() {
       {/* Lớp UI nằm đè lên sân; box-none để vùng trống vẫn cho vuốt xuống sân */}
       {scale > 0 && (
         <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-          <View pointerEvents="none" style={[s.topLeft, hudHidden && s.hudGone]}>
+          <View pointerEvents="none" style={s.topLeft}>
             <View style={s.pill}>
               <View
                 style={[
@@ -667,7 +668,7 @@ export default function App() {
               <Text style={[s.teamCount, { color: '#60a5fa' }]}>Xanh {sim.count(0)}</Text>
               <Text style={s.teamSep}>·</Text>
               <Text style={[s.teamCount, { color: '#f87171' }]}>Đỏ {sim.count(1)}</Text>
-              {planOn && sim.phase === 'fighting' && (sim.planOf(0).kind !== 'none' || sim.planOf(1).kind !== 'none') && (
+              {sim.phase === 'fighting' && (hudHidden || (planOn && (sim.planOf(0).kind !== 'none' || sim.planOf(1).kind !== 'none'))) && (
                 <>
                   <View style={s.pillDivider} />
                   <Text style={[s.teamCount, { color: '#60a5fa' }]}>{PLAN_LABEL[sim.planOf(0).kind] || '—'}</Text>

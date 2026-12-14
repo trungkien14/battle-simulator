@@ -109,6 +109,57 @@ function drawFireSparks(canvas: SkCanvas, p: SkPaint, beam: Beam) {
   }
 }
 
+/** Đòn đánh thường Cresselia: bắn ra 1 quả cầu năng lượng màu hồng bay tới đích rồi bung nổ. */
+function drawPinkOrb(canvas: SkCanvas, p: SkPaint, beam: Beam) {
+  const prog = beam.progress;
+  const dx = beam.x2 - beam.x1;
+  const dy = beam.y2 - beam.y1;
+  const FLY = 0.55;
+  const t = Math.min(1, prog / FLY);
+  const muzzle = Math.max(0, 1 - prog / 0.25);
+  const burstP = Math.min(1, Math.max(0, (prog - FLY) / (1 - FLY)));
+  const burstFade = 1 - burstP;
+  const atX = (tt: number) => beam.x1 + dx * tt;
+  const atY = (tt: number) => beam.y1 + dy * tt;
+  const F = PaintStyle.Fill;
+  const S = PaintStyle.Stroke;
+
+  if (muzzle > 0) {
+    pen(p, '236, 72, 153', muzzle * 0.55, F);
+    canvas.drawCircle(beam.x1, beam.y1, 9 * muzzle, p);
+    pen(p, '251, 207, 232', muzzle * 0.9, F);
+    canvas.drawCircle(beam.x1, beam.y1, 4.5 * muzzle, p);
+  }
+
+  if (prog < FLY) {
+    const hx = atX(t);
+    const hy = atY(t);
+    const tt = Math.max(0, t - 0.28);
+    pen(p, '236, 72, 153', 0.4, S, 7);
+    canvas.drawLine(atX(tt), atY(tt), hx, hy, p);
+    pen(p, '244, 114, 182', 0.8, S, 3);
+    canvas.drawLine(atX(tt), atY(tt), hx, hy, p);
+
+    pen(p, '236, 72, 153', 0.38, F);
+    canvas.drawCircle(hx, hy, 9.5, p);
+    pen(p, '244, 114, 182', 0.9, F);
+    canvas.drawCircle(hx, hy, 6.2, p);
+    pen(p, '251, 207, 232', 1, F);
+    canvas.drawCircle(hx, hy, 3.6, p);
+    pen(p, '255, 255, 255', 1, F);
+    canvas.drawCircle(hx, hy, 1.8, p);
+  }
+
+  if (burstP > 0 && burstP < 1) {
+    pen(p, '236, 72, 153', burstFade * 0.5, F);
+    canvas.drawCircle(beam.x2, beam.y2, 4 + 10 * burstP, p);
+    pen(p, '244, 114, 182', burstFade * 0.9, S, 1 + 1.8 * burstFade);
+    canvas.drawCircle(beam.x2, beam.y2, 5 + 13 * burstP, p);
+    pen(p, '255, 255, 255', burstFade * 0.95, F);
+    canvas.drawCircle(beam.x2, beam.y2, 2 + 4 * burstFade, p);
+  }
+}
+
 /** Tia laze đánh thường (Lugia xanh cyan, Rayquaza xanh lá): hào quang miệng, tia 2 lớp, lóe tại điểm trúng. */
 function drawLaser(canvas: SkCanvas, p: SkPaint, beam: Beam, defId: string) {
   const glow = defId === 'rayquaza' ? '74, 222, 128' : '56, 189, 248';
@@ -200,6 +251,7 @@ export function buildUnitLayer(sim: Sim, now: number, viewL: number, viewR: numb
     // Tia/đốm lửa đánh thường vẽ ngay sau thân quân này (giữ thứ tự xen kẽ từng quân như bản khai báo cũ)
     if (spr.beam) {
       if (u.defId === 'hooh' || u.defId === 'charizard') drawFireSparks(canvas, getAAPaint(), spr.beam);
+      else if (u.defId === 'cresselia') drawPinkOrb(canvas, getAAPaint(), spr.beam);
       else drawLaser(canvas, getAAPaint(), spr.beam, u.defId);
     }
 

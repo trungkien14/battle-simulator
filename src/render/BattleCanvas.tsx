@@ -616,10 +616,22 @@ export function BattleCanvas({ sim, width, height, scaleRef, camRef, camYRef, pi
             const nowSimSec = sim.tick / 30;
             // Thân quân + tia/đốm lửa đánh thường đã nằm trong layer.picture; ở đây chỉ dựng lớp phủ hiếm khi có. Không có gì để phủ thì không dựng node nào.
             const hasProtect = !!u.protectUntil && nowSimSec < u.protectUntil;
+            const hasSafeguard = (u.safeguardRemaining ?? 0) > 0;
             const hasMega = !!u.megaTransformingUntil && nowSimSec < u.megaTransformingUntil;
-            if (!hasProtect && !hasMega && !hasSmoke) return null;
+            if (!hasProtect && !hasSafeguard && !hasMega && !hasSmoke) return null;
             return (
               <Group key={u.id}>
+                {/* Viền xanh lá Safeguard giảm khống chế bao quanh đồng minh */}
+                {hasSafeguard && (
+                  <Circle
+                    cx={u.x}
+                    cy={u.y - 4}
+                    r={drawSize * 0.58}
+                    color="rgba(74, 222, 128, 0.85)"
+                    style="stroke"
+                    strokeWidth={2.2}
+                  />
+                )}
                 {/* Khiên bảo vệ Protect hoạt động bao quanh unit */}
                 {!!u.protectUntil && (sim.tick / 30) < u.protectUntil && (
                   <Circle

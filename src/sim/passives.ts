@@ -14,6 +14,7 @@ export const PASSIVE_BY_DEF: Record<string, { id: string; name: string; desc: st
   regigigas: { id: 'slow_start', name: 'Slow Start', desc: '8s đầu: tốc đánh và tốc chạy -35%; sau đó +25% công vật lý và tốc đánh.' },
   dio: { id: 'vampirism', name: 'Vampirism', desc: 'Hồi ~16.15% sát thương thực gây ra bằng Muda (chỉ còn 40% mức hồi khi máu trên 80%).' },
   black_kyurem: { id: 'chilling_aura', name: 'Chilling Aura', desc: 'Làm chậm 30% tốc đánh và tốc chạy của kẻ địch trong vòng 3 tiles (60px).' },
+  cresselia: { id: 'lunar_aura', name: 'Lunar Aura', desc: 'Mỗi giây hồi 0.5% maxHp cho bản thân và 1 đồng đội có % máu thấp nhất trong 90px (không cộng dồn).' },
 };
 
 /** Multiscale: cứ MULTISCALE_MISSING_STEP (2%) máu đã mất = MULTISCALE_REDUCTION_STEP (1%) miễn thương, tuyến tính; tối đa 50% khi máu về 0. */
@@ -116,4 +117,49 @@ export function computeAuraSlow(u: Unit, allUnits: Unit[]): number {
     }
   }
   return 0;
+}
+
+/** Lunar Aura (Cresselia): mỗi giây hồi 0.5% maxHp cho CHÍNH MÌNH và 1 đồng đội có % máu thấp nhất trong bán kính 90px (không tính bản thân), không cộng dồn. */
+const LUNAR_AURA_RADIUS = 90;
+const LUNAR_AURA_RATE = 0.005;
+
+export function applyLunarAura(units: Unit[], dt: number) {
+  const sources = units.filter((u) => u.alive && u.defId === 'cresselia' && !u.isTimeFrozen);
+  if (sources.length === 0) return;
+
+  const bestRate = new Map<number, number>();
+  const r2 = LUNAR_AURA_RADIUS * LUNAR_AURA_RADIUS;
+  // Nhiều Cresselia: mỗi con tự hồi mình + chọn 1 đồng đội CHƯA có ai hồi (taken gồm mọi Cresselia và đồng đội đã được chọn), xét theo id để tất định.
+  sources.sort((a, b) => a.id - b.id);
+  const taken = new Set<number>(sources.map((s) => s.id));
+
+  for (const src of sources) {
+    let lowest: Unit | null = null;
+    let lowestFrac = Infinity;
+
+    for (const ally of units) {
+      if (!ally.alive || ally.team !== src.team || taken.has(ally.id)) continue;
+      const dx = ally.x - src.x;
+      const dy = ally.y - src.y;
+      if (dx * dx + dy * dy <= r2) {
+        const frac = ally.maxHp > 0 ? ally.hp / ally.maxHp : 1;
+        if (frac < lowestFrac || (frac === lowestFrac && lowest && ally.id < lowest.id)) {
+          lowestFrac = frac;
+          lowest = ally;
+        }
+      }
+    }
+
+    if (lowest) taken.add(lowest.id);
+    for (const target of lowest ? [src, lowest] : [src]) {
+      const prev = bestRate.get(target.id) ?? 0;
+      if (LUNAR_AURA_RATE > prev) bestRate.set(target.id, LUNAR_AURA_RATE);
+    }
+  }
+
+  for (const u of units) {
+    if (!u.alive || u.hp >= u.maxHp) continue;
+    const rate = bestRate.get(u.id);
+    if (rate) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * rate * dt);
+  }
 }

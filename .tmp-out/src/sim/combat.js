@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DODGE_MAX = exports.DODGE_PER_MOVE_SPEED = exports.KYUREM_BASIC_DR_DURATION = exports.KYUREM_BASIC_DR = exports.KYUREM_CHARGE_SKILL_IDS = exports.KYUREM_CHARGE_TIME_REDUCTION = exports.KYUREM_CHARGE_DAMAGE_REDUCTION = exports.ROAD_ROLLER_DAMAGE_REDUCTION = void 0;
+exports.DODGE_MAX = exports.DODGE_PER_MOVE_SPEED = exports.KYUREM_BASIC_DR_DURATION = exports.KYUREM_BASIC_DR = exports.KYUREM_CHARGE_SKILL_IDS = exports.KYUREM_CHARGE_TIME_REDUCTION = exports.KYUREM_CHARGE_DAMAGE_REDUCTION = exports.ROAD_ROLLER_DAMAGE_REDUCTION = exports.SAFEGUARD_DIO_BASIC_HIT_COST = exports.SAFEGUARD_BASIC_HIT_COST = exports.SAFEGUARD_SKILL_HIT_COST = exports.SAFEGUARD_DAMAGE_REDUCTION = exports.SAFEGUARD_CC_REDUCTION = void 0;
 exports.applyDebuff = applyDebuff;
 exports.mitigate = mitigate;
 exports.dodgeChance = dodgeChance;
@@ -12,16 +12,26 @@ exports.isImmune = isImmune;
 exports.isDragonDanceActive = isDragonDanceActive;
 const constants_1 = require("./constants");
 const passives_1 = require("./passives");
+/** Safeguard (Cresselia): giảm 70% thời lượng và cường độ khống chế nhận vào. */
+exports.SAFEGUARD_CC_REDUCTION = 0.7;
+/** Safeguard (Cresselia): trong lúc có khiên còn hiệu lực, sát thương nhận vào giảm 25%. Giảm một phần nên KHÔNG vào `isImmune`. */
+exports.SAFEGUARD_DAMAGE_REDUCTION = 0.25;
+/** Safeguard: khiên có độ bền 1.0 (`safeguardCharge`), mỗi đòn bị giảm trừ một mức; về 0 thì vỡ (mất cả giảm sát thương lẫn kháng khống chế). Chiêu: 3 đòn vỡ; đánh thường: 5 đòn vỡ; Muda của Dio (đánh thường 0.08s/nhịp): 25 nhịp vỡ (~2s). Đổi số đòn = đổi mẫu số ở đây. */
+exports.SAFEGUARD_SKILL_HIT_COST = 1 / 3;
+exports.SAFEGUARD_BASIC_HIT_COST = 1 / 5;
+exports.SAFEGUARD_DIO_BASIC_HIT_COST = 1 / 25;
 /**
  * Áp dụng hiệu ứng khống chế (choáng/làm chậm) lên `target`. Thời lượng thực = baseDur * (1 - tenacity, tối đa giảm 85%), tối thiểu 0.1s.
- * Đang gồng Mega thì miễn nhiễm hoàn toàn (không thêm hiệu ứng).
+ * Đang gồng Mega thì miễn nhiễm hoàn toàn (không thêm hiệu ứng). Có khiên Safeguard thì giảm thêm 70% thời lượng và mức làm chậm.
  */
-function applyDebuff(target, type, baseDur, value) {
+function applyDebuff(target, type, baseDur, value, ignoreSafeguard = false) {
     if (target.megaTransformingUntil)
         return;
-    const actualDur = Math.max(0.1, baseDur * (1 - Math.min(0.85, target.stats.tenacity)));
+    const sgMult = !ignoreSafeguard && (target.safeguardRemaining ?? 0) > 0 ? 1 - exports.SAFEGUARD_CC_REDUCTION : 1; // ignoreSafeguard = true: thiên thạch (sim.ts) không bị Safeguard giảm
+    const actualDur = Math.max(0.1, baseDur * (1 - Math.min(0.85, target.stats.tenacity)) * sgMult);
+    const actualVal = value !== undefined && type === 'slow' ? value * sgMult : value;
     target.effects = target.effects || [];
-    target.effects.push({ type, duration: actualDur, value });
+    target.effects.push({ type, duration: actualDur, value: actualVal });
 }
 /** Road Roller: trong lúc người tung đang bay + thi triển (suốt `chargingSkill` road_roller) chỉ nhận (1 - giá trị này) sát thương. */
 exports.ROAD_ROLLER_DAMAGE_REDUCTION = 0.6;
@@ -36,10 +46,11 @@ exports.KYUREM_BASIC_DR_DURATION = 3;
 /**
  * Miễn thương 100% khi đang gồng Mega; đang thi triển Road Roller thì giảm ROAD_ROLLER_DAMAGE_REDUCTION (60%);
  * Black Kyurem đang tụ lực Freeze Shock/Fusion Bolt thì giảm KYUREM_CHARGE_DAMAGE_REDUCTION (60%);
- * Black Kyurem có hiệu ứng vùng năng lượng đánh thường thì giảm KYUREM_BASIC_DR (20%).
+ * Black Kyurem có hiệu ứng vùng năng lượng đánh thường thì giảm KYUREM_BASIC_DR (20%);
+ * có khiên Safeguard (`safeguardRemaining > 0`) thì giảm SAFEGUARD_DAMAGE_REDUCTION (40%).
  * Mọi chỗ trừ máu địch phải bọc qua hàm này. Sát thương dương sau giảm luôn còn tối thiểu 1.
  */
-function mitigate(target, dmg) {
+function mitigate(target, dmg, ignoreSafeguard = false, safeguardCost = exports.SAFEGUARD_SKILL_HIT_COST) {
     if (target.megaTransformingUntil)
         return 0;
     let out = (0, passives_1.damageTakenAfterPassive)(target, dmg);
@@ -51,6 +62,17 @@ function mitigate(target, dmg) {
     }
     if (out > 0 && (target.kyuremDrRemaining ?? 0) > 0) {
         out = Math.max(1, Math.round(out * (1 - exports.KYUREM_BASIC_DR)));
+    }
+    if (out > 0 && !ignoreSafeguard && (target.safeguardRemaining ?? 0) > 0) {
+        out = Math.max(1, Math.round(out * (1 - exports.SAFEGUARD_DAMAGE_REDUCTION)));
+        const sgCharge = (target.safeguardCharge ?? 1) - safeguardCost; // đòn này vẫn được giảm, rồi mới tính vỡ khiên
+        if (sgCharge <= 1e-6) {
+            target.safeguardRemaining = undefined;
+            target.safeguardCharge = undefined;
+        }
+        else {
+            target.safeguardCharge = sgCharge;
+        }
     }
     return out;
 }

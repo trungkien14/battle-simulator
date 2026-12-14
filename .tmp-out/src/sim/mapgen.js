@@ -23,6 +23,7 @@ exports.LAYOUTS = [
     { id: 'diag_river', name: 'Sông Chéo', weight: 1 },
     { id: 'central_lake', name: 'Hồ Trung Tâm', weight: 1 },
     { id: 'plain', name: 'Đồng Bằng', weight: 0.4 },
+    { id: 'ridges', name: 'Núi Chặn', weight: 1.2 },
 ];
 // ───────────────────────── RNG ─────────────────────────
 function makeRng(seed) {
@@ -264,6 +265,29 @@ function build(layout, rng) {
                 chokes: [{ x: exports.CX, y: top, w }, { x: exports.CX, y: 2 * exports.CY - top, w }],
             };
         }
+        case 'ridges': {
+            // Núi Chặn: mỗi bên sân có 2 dãy tường núi dọc, mỗi dãy chỉ chừa 1 cửa ải; hai cửa SO LE (một trên, một dưới) nên quân phải đi zig-zag.
+            // Tầm xa bắn xuyên tường được (chỉ chặn di chuyển) => bên yếu giữ cửa ải kéo dài thế trận, bên mạnh phải chia quân vòng qua cửa.
+            const d1 = rng.range(150, 230), d2 = d1 + rng.range(190, 250); // khoảng cách dãy trong/ngoài tới tâm; cách nhau >= 190 để hành lang giữa 2 dãy còn lọt lưới A*
+            const g = rng.range(170, 230), side = rng.chance(0.5) ? 1 : -1;
+            const t1 = side * HALF * rng.range(0.35, 0.55), t2 = -side * HALF * rng.range(0.35, 0.55); // vị trí cửa ải dọc tường, ngược phía nhau
+            const makeRidge = (d, t) => {
+                const path = (u) => ({ x: exports.CX - d, y: exports.CY + u });
+                const walls = lineCircles(path, -HALF, HALF, [{ t, w: g }], 'mountain', 30, 38, rng);
+                const gate = { ...path(t), w: g };
+                const keep = { x: gate.x, y: gate.y, r: g / 2 + 60, kind: 'water' }; // vùng cấm rải đồi để không bít cửa ải
+                return { walls, gate, keep };
+            };
+            const inner = makeRidge(d1, t1), outer = makeRidge(d2, t2);
+            const walls = symmetrize('mirror', [...inner.walls, ...outer.walls]);
+            const keep = symmetrize('mirror', [inner.keep, outer.keep]);
+            const hills = scatter(rng, 'mirror', walls, pondFlags(rng, rng.int(1, 2) * K, 0.3), keep);
+            const gates = [inner.gate, outer.gate];
+            return {
+                terrain: [...walls, ...hills], sym: 'mirror',
+                chokes: [...gates, ...gates.map(k => ({ ...tf('mirror', k), w: k.w }))],
+            };
+        }
         default:
             return { terrain: [], chokes: [], sym: rndSym() };
     }
@@ -363,6 +387,36 @@ function makeBushes(rng, terrain, chokes, team) {
     return out;
 }
 // ───────────────────────── API chính ─────────────────────────
+/**
+ * Phức tạp hóa địa hình: áp cho MỌI bố cục (trừ 'ridges' vốn đã dày). Thêm (1) vài tường núi chắn ngắn có hướng ngẫu nhiên tạo ngõ cụt/điểm nghẽn,
+ * (2) thêm cụm đồi và ao. Mọi thứ đối xứng theo `b.sym` (công bằng), cách địa hình cũ >= 70px và KHÔNG chắn bến cạn/cửa ải (`b.chokes`).
+ * Kết quả vẫn phải qua `analyze` + kiểm bến trong `generateMap` nên bố cục làm kẹt đường sẽ bị loại và sinh lại.
+ */
+function complicate(rng, b) {
+    const keep = b.chokes.map(k => ({ x: k.x, y: k.y, r: k.w / 2 + 50, kind: 'water' }));
+    const walls = [];
+    const wallCount = rng.int(1, 2) * K;
+    for (let i = 0; i < wallCount; i++) {
+        for (let tries = 0; tries < 60; tries++) {
+            const x0 = rng.range(80, exports.CX - 60), y0 = rng.range(exports.Y_MIN + 60, exports.Y_MAX - 60);
+            const ang = rng.range(0, Math.PI), len = rng.range(110, 190);
+            const path = (t) => ({ x: x0 + t * Math.cos(ang), y: y0 + t * Math.sin(ang) });
+            const c = lineCircles(path, 0, len, [], 'mountain', 20, 26, rng);
+            if (c.some(k => k.y - k.r < exports.Y_MIN + 14 || k.y + k.r > exports.Y_MAX - 14 || k.x - k.r < 14 || k.x + k.r > exports.CX - 60))
+                continue;
+            const cc = c.map(k => tfc(b.sym, k));
+            const all = b.terrain.concat(walls);
+            if (minGap(c, all) < 70 || minGap(cc, all) < 70 || minGap(c, cc) < 70)
+                continue;
+            if (keep.length && (minGap(c, keep) < 0 || minGap(cc, keep) < 0))
+                continue;
+            walls.push(...c, ...cc);
+            break;
+        }
+    }
+    const hills = scatter(rng, b.sym, b.terrain.concat(walls), pondFlags(rng, rng.int(2, 3) * K, 0.3), keep);
+    return [...walls, ...hills];
+}
 function generateMap(seed, force, chaos = false) {
     for (let attempt = 0; attempt < 40; attempt++) {
         const rng = makeRng((Math.imul(seed, 2654435761) + Math.imul(attempt, 40503)) >>> 0);
@@ -372,6 +426,8 @@ function generateMap(seed, force, chaos = false) {
             layout = exports.LAYOUTS.find(l => (roll -= l.weight) < 0).id;
         }
         const b = build(layout, rng);
+        if (layout !== 'ridges')
+            b.terrain = [...b.terrain, ...complicate(rng, b)];
         // chế độ hỗn loạn: rải thêm 1-3 cụm đồi/ao đối xứng lên khung sườn bất kỳ
         if (chaos)
             b.terrain = [...b.terrain, ...scatter(rng, b.sym, b.terrain, pondFlags(rng, rng.int(1, 3), 0.3))];

@@ -33,7 +33,7 @@ function applyBasicHit(host, attacker, target, nowSec) {
     const physicalDamage = Math.max(0, physical - effectiveArmor);
     const effectiveMagicDefense = Math.max(0, target.stats.magicDefense * (1 - Math.min(1, attacker.stats.magicPierce)));
     const magicDamage = Math.max(0, attacker.stats.magicAttack - effectiveMagicDefense);
-    const totalDamage = (0, combat_1.mitigate)(target, (0, passives_1.boostOutgoing)(attacker, Math.max(1, Math.round(physicalDamage + magicDamage))));
+    const totalDamage = (0, combat_1.mitigate)(target, (0, passives_1.boostOutgoing)(attacker, Math.max(1, Math.round(physicalDamage + magicDamage))), false, combat_1.SAFEGUARD_BASIC_HIT_COST);
     target.hp -= totalDamage;
     target.hurtUntil = nowSec + 0.25;
     host.hitOccurred = true;

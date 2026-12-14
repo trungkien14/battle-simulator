@@ -8,6 +8,7 @@ import { RAYQUAZA_SHEETS, RAYQUAZA_MEGA_SHEETS } from './spriteData/rayquazaShee
 import { REGIGIGAS_SHEETS } from './spriteData/regigigasSheets';
 import { DIO_SHEETS } from './spriteData/dioSheets';
 import { BLACK_KYUREM_SHEETS } from './spriteData/blackKyuremSheets';
+import { CRESSELIA_SHEETS } from './spriteData/cresseliaSheets';
 
 export interface Pose {
   dx: number;  // dịch ngang (thế giới)
@@ -59,6 +60,7 @@ export const SHEETS_BY_DEF: Record<string, Record<string, SheetMeta>> = {
   regigigas: REGIGIGAS_SHEETS,
   dio: DIO_SHEETS,
   black_kyurem: BLACK_KYUREM_SHEETS,
+  cresselia: CRESSELIA_SHEETS,
 };
 
 // ---- Cache hình ảnh SkImage đã giải mã từ base64 ----

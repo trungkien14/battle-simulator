@@ -1,5 +1,5 @@
 import { BUSH_REVEAL_SEC, canSee } from './bush';
-import { blockedByProtect, dodgeAttack, mitigate } from './combat';
+import { blockedByProtect, dodgeAttack, mitigate, SAFEGUARD_DIO_BASIC_HIT_COST } from './combat';
 import { PROTECT_BASIC_COST } from './constants';
 import { boostOutgoing, vampirismHeal } from './passives';
 import type { Sim } from './sim';
@@ -125,7 +125,7 @@ export function updateDioMuda(sim: Sim, u: Unit, nowSec: number) {
     if (!dodgeAttack(sim, target, nowSec) && !blockedByProtect(target, nowSec, PROTECT_BASIC_COST)) {
       const effectiveArmor = Math.max(0, target.stats.armor * (1 - Math.min(1, u.stats.armorPierce)));
       const rawDmg = Math.max(1, Math.round((u.stats.physicalAttack * 0.28) - (effectiveArmor * 0.12)));
-      const finalDmg = mitigate(target, boostOutgoing(u, rawDmg));
+      const finalDmg = mitigate(target, boostOutgoing(u, rawDmg), false, SAFEGUARD_DIO_BASIC_HIT_COST);
       const dealt = Math.min(finalDmg, Math.max(0, target.hp)); // máu địch thực sự mất (không tính overkill)
 
       target.hp -= finalDmg;

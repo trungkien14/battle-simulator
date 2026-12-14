@@ -1,16 +1,27 @@
-import { PROTECT_CHARGES } from './constants';
+import { PROTECT_BASIC_COST, PROTECT_CHARGES } from './constants';
 import { damageTakenAfterPassive } from './passives';
 import type { SkillCastEvent, Unit } from './types';
 
+/** Safeguard (Cresselia): giảm 70% thời lượng và cường độ khống chế nhận vào. */
+export const SAFEGUARD_CC_REDUCTION = 0.7;
+/** Safeguard (Cresselia): trong lúc có khiên còn hiệu lực, sát thương nhận vào giảm 25%. Giảm một phần nên KHÔNG vào `isImmune`. */
+export const SAFEGUARD_DAMAGE_REDUCTION = 0.25;
+/** Safeguard: khiên có độ bền 1.0 (`safeguardCharge`), mỗi đòn bị giảm trừ một mức; về 0 thì vỡ (mất cả giảm sát thương lẫn kháng khống chế). Giống Protect (độ bền 1.0 chia PROTECT_CHARGES điểm): đòn chiêu vỡ ngay (1 đòn); đánh thường và từng nhịp Muda của Dio trừ PROTECT_BASIC_COST/PROTECT_CHARGES mỗi đòn (như Protect: Muda cũng tính là đòn thường). Đổi số đòn = đổi hằng số PROTECT_* trong constants.ts. */
+export const SAFEGUARD_SKILL_HIT_COST = 1;
+export const SAFEGUARD_BASIC_HIT_COST = PROTECT_BASIC_COST / PROTECT_CHARGES;
+export const SAFEGUARD_DIO_BASIC_HIT_COST = SAFEGUARD_BASIC_HIT_COST;
+
 /**
  * Áp dụng hiệu ứng khống chế (choáng/làm chậm) lên `target`. Thời lượng thực = baseDur * (1 - tenacity, tối đa giảm 85%), tối thiểu 0.1s.
- * Đang gồng Mega thì miễn nhiễm hoàn toàn (không thêm hiệu ứng).
+ * Đang gồng Mega thì miễn nhiễm hoàn toàn (không thêm hiệu ứng). Có khiên Safeguard thì giảm thêm 70% thời lượng và mức làm chậm.
  */
-export function applyDebuff(target: Unit, type: 'stun' | 'slow', baseDur: number, value?: number) {
+export function applyDebuff(target: Unit, type: 'stun' | 'slow', baseDur: number, value?: number, ignoreSafeguard = false) {
   if (target.megaTransformingUntil) return;
-  const actualDur = Math.max(0.1, baseDur * (1 - Math.min(0.85, target.stats.tenacity)));
+  const sgMult = !ignoreSafeguard && (target.safeguardRemaining ?? 0) > 0 ? 1 - SAFEGUARD_CC_REDUCTION : 1; // ignoreSafeguard = true: thiên thạch (sim.ts) không bị Safeguard giảm
+  const actualDur = Math.max(0.1, baseDur * (1 - Math.min(0.85, target.stats.tenacity)) * sgMult);
+  const actualVal = value !== undefined && type === 'slow' ? value * sgMult : value;
   target.effects = target.effects || [];
-  target.effects.push({ type, duration: actualDur, value });
+  target.effects.push({ type, duration: actualDur, value: actualVal });
 }
 
 /** Road Roller: trong lúc người tung đang bay + thi triển (suốt `chargingSkill` road_roller) chỉ nhận (1 - giá trị này) sát thương. */
@@ -28,10 +39,11 @@ export const KYUREM_BASIC_DR_DURATION = 3;
 /**
  * Miễn thương 100% khi đang gồng Mega; đang thi triển Road Roller thì giảm ROAD_ROLLER_DAMAGE_REDUCTION (60%);
  * Black Kyurem đang tụ lực Freeze Shock/Fusion Bolt thì giảm KYUREM_CHARGE_DAMAGE_REDUCTION (60%);
- * Black Kyurem có hiệu ứng vùng năng lượng đánh thường thì giảm KYUREM_BASIC_DR (20%).
+ * Black Kyurem có hiệu ứng vùng năng lượng đánh thường thì giảm KYUREM_BASIC_DR (20%);
+ * có khiên Safeguard (`safeguardRemaining > 0`) thì giảm SAFEGUARD_DAMAGE_REDUCTION (40%).
  * Mọi chỗ trừ máu địch phải bọc qua hàm này. Sát thương dương sau giảm luôn còn tối thiểu 1.
  */
-export function mitigate(target: Unit, dmg: number): number {
+export function mitigate(target: Unit, dmg: number, ignoreSafeguard = false, safeguardCost = SAFEGUARD_SKILL_HIT_COST): number {
   if (target.megaTransformingUntil) return 0;
   let out = damageTakenAfterPassive(target, dmg);
   if (out > 0 && target.chargingSkill?.skillId === 'road_roller') {
@@ -41,6 +53,16 @@ export function mitigate(target: Unit, dmg: number): number {
   }
   if (out > 0 && (target.kyuremDrRemaining ?? 0) > 0) {
     out = Math.max(1, Math.round(out * (1 - KYUREM_BASIC_DR)));
+  }
+  if (out > 0 && !ignoreSafeguard && (target.safeguardRemaining ?? 0) > 0) {
+    out = Math.max(1, Math.round(out * (1 - SAFEGUARD_DAMAGE_REDUCTION)));
+    const sgCharge = (target.safeguardCharge ?? 1) - safeguardCost; // đòn này vẫn được giảm, rồi mới tính vỡ khiên
+    if (sgCharge <= 1e-6) {
+      target.safeguardRemaining = undefined;
+      target.safeguardCharge = undefined;
+    } else {
+      target.safeguardCharge = sgCharge;
+    }
   }
   return out;
 }

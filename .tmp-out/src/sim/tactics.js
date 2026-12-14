@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SPREAD_STEP_FRAC = exports.RETREAT_CHASE_MAX_SEC = exports.RETREAT_REST_SEC = exports.RETREAT_LOCKOUT_SEC = exports.RETREAT_MAX_SEC = exports.PEEL_HOLD_SEC = exports.BACKLINE_RETREAT_SLACK = exports.NO_PLAN = exports.CHAIN_CC_TARGET_MULT = exports.AMBUSH_BAIT_MARGIN = exports.AMBUSH_TRIGGER_PAD = exports.AMBUSH_LOCKOUT_SEC = exports.AMBUSH_MAX_SEC = exports.AMBUSH_SEEK_RANGE = exports.AMBUSH_MIN_HIDE_FRAC = exports.AMBUSH_EARLY_SEC = exports.AMBUSH_HP_RATIO_MAX = exports.PINCER_WING_HOLD_OFFSET = exports.ENABLE_PINCER_CENTER = exports.PINCER_BALANCE_MAX_RATIO = exports.PINCER_FLANK_SPREAD = exports.PINCER_FLANK_MAX_MULT = exports.BLITZKRIEG_SCORE_MULT = exports.BLITZKRIEG_SWITCH_MARGIN = exports.BLITZKRIEG_WEAK_RATIO = exports.BLITZKRIEG_Y_BANDS = exports.PLAN_LOCK_DURATION = exports.PLAN_EVAL_INTERVAL = exports.ENABLE_CHAIN_CC = exports.ENABLE_AMBUSH = exports.ENABLE_PINCER = exports.ENABLE_BLITZKRIEG = exports.ENABLE_PLAN_SELECTOR = exports.DIVE_SCAN_RANGE = void 0;
+exports.SPREAD_STEP_FRAC = exports.RETREAT_CHASE_MAX_SEC = exports.RETREAT_REST_SEC = exports.RETREAT_LOCKOUT_SEC = exports.RETREAT_MAX_SEC = exports.PEEL_HOLD_SEC = exports.BACKLINE_RETREAT_SLACK = exports.NO_PLAN = exports.CHAIN_CC_TARGET_MULT = exports.AMBUSH_BAIT_MARGIN = exports.AMBUSH_TRIGGER_PAD = exports.AMBUSH_LOCKOUT_SEC = exports.AMBUSH_MAX_SEC = exports.AMBUSH_SEEK_RANGE = exports.AMBUSH_MIN_HIDE_FRAC = exports.AMBUSH_EARLY_SEC = exports.AMBUSH_HP_RATIO_MAX = exports.PINCER_WING_HOLD_OFFSET = exports.ENABLE_PINCER_CENTER = exports.PINCER_MIN_UNITS = exports.PINCER_BALANCE_MAX_RATIO = exports.PINCER_FLANK_SPREAD = exports.PINCER_FLANK_MAX_MULT = exports.BLITZKRIEG_SCORE_MULT = exports.BLITZKRIEG_SWITCH_MARGIN = exports.BLITZKRIEG_WEAK_RATIO = exports.BLITZKRIEG_Y_BANDS = exports.PLAN_LOCK_DURATION = exports.PLAN_EVAL_INTERVAL = exports.ENABLE_CHAIN_CC = exports.ENABLE_AMBUSH = exports.ENABLE_PINCER = exports.ENABLE_BLITZKRIEG = exports.ENABLE_PLAN_SELECTOR = exports.DIVE_SCAN_RANGE = void 0;
 exports.isPillarCaster = isPillarCaster;
 exports.isFighterAssassin = isFighterAssassin;
 exports.fighterAssassinPlan = fighterAssassinPlan;
@@ -203,13 +203,14 @@ exports.PLAN_EVAL_INTERVAL = 2.5;
 exports.PLAN_LOCK_DURATION = 7;
 /** BLITZKRIEG: số dải Y; dải yếu nhất <= WEAK_RATIO x trung bình thì đột phá; MARGIN = trễ chống đổi sát ngưỡng; SCORE_MULT = hệ số điểm (< 1 = ưu tiên) cho địch trong dải lối phá. */
 exports.BLITZKRIEG_Y_BANDS = 3;
-exports.BLITZKRIEG_WEAK_RATIO = 0.75;
-exports.BLITZKRIEG_SWITCH_MARGIN = 0.12;
-exports.BLITZKRIEG_SCORE_MULT = 0.6; // B18: hạ từ 0.85 để mũi nhọn thực sự dồn vào dải yếu (chưa đo cân bằng, xem PROGRESS.md)
-/** PINCER: trần trọng số bọc sườn của quân CÁNH (nâng 0.45 -> 0.7 ở B17 vì trung tâm đã đứng giữ trục, chỉ còn cánh bọc); dàn đều khi dải mạnh nhất <= BALANCE_MAX_RATIO x dải yếu nhất. */
+exports.BLITZKRIEG_WEAK_RATIO = 0.65;
+exports.BLITZKRIEG_SWITCH_MARGIN = 0.10;
+exports.BLITZKRIEG_SCORE_MULT = 0.85; // Giữ 0.85: ưu tiên dải yếu nhưng không bỏ qua địch sát mặt để chạy ngang sân
+/** PINCER: trần trọng số bọc sườn của quân CÁNH; dàn đều khi dải mạnh nhất <= BALANCE_MAX_RATIO x dải yếu nhất và đủ quân tối thiểu. */
 exports.PINCER_FLANK_MAX_MULT = 0.7;
 exports.PINCER_FLANK_SPREAD = 135; // B17: biên độ giãn cánh khi ở kế hoạch Pincer (rộng hơn 75px thường để hai cánh khép rõ)
-exports.PINCER_BALANCE_MAX_RATIO = 1.35;
+exports.PINCER_BALANCE_MAX_RATIO = 1.20;
+exports.PINCER_MIN_UNITS = 4;
 /**
  * PINCER có TRUNG TÂM giữ chân (B17). Công tắc riêng: tắt = quay về luật cũ (mọi quân tiến đều chọn cánh). Quyết định KHÔNG thêm luật đi riêng, chỉ đổi vai:
  * TRUNG TÂM = tiền tuyến (`isFrontline`: tank/đấu sĩ không phải sát thủ) KHÔNG bọc sườn, đi thẳng vào mục tiêu giữ trục giữa; CÁNH = mọi quân còn lại, bọc sườn về cánh ít quân cánh hơn (`pincerWings` chỉ đếm quân cánh)
@@ -262,6 +263,7 @@ function evaluatePlan(team, units, current, bushes, nowSec, ambushLockoutUntil) 
     }
     let populated = 0;
     let total = 0;
+    let totalCount = 0;
     let weakest = -1;
     let strongest = -1;
     for (let b = 0; b < exports.BLITZKRIEG_Y_BANDS; b++) {
@@ -269,6 +271,7 @@ function evaluatePlan(team, units, current, bushes, nowSec, ambushLockoutUntil) 
             continue;
         populated++;
         total += strength[b];
+        totalCount += count[b];
         if (weakest < 0 || strength[b] < strength[weakest])
             weakest = b;
         if (strongest < 0 || strength[b] > strength[strongest])
@@ -294,8 +297,14 @@ function evaluatePlan(team, units, current, bushes, nowSec, ambushLockoutUntil) 
     }
     if (canAmbush(team, units, bushes, nowSec, ambushLockoutUntil))
         return { kind: 'ambush', band: -1 };
-    if (exports.ENABLE_PINCER && strength[weakest] > 0 && strength[strongest] <= exports.PINCER_BALANCE_MAX_RATIO * strength[weakest])
-        return { kind: 'pincer', band: -1 };
+    if (exports.ENABLE_PINCER && totalCount >= exports.PINCER_MIN_UNITS && strength[weakest] > 0 && strength[strongest] <= exports.PINCER_BALANCE_MAX_RATIO * strength[weakest]) {
+        let allyCount = 0;
+        for (const a of units)
+            if (a.alive && a.team === team)
+                allyCount++;
+        if (allyCount >= exports.PINCER_MIN_UNITS)
+            return { kind: 'pincer', band: -1 };
+    }
     return NO_CHOICE;
 }
 /**
@@ -367,11 +376,11 @@ function isBlitzSpearhead(u) {
     return isFrontline(u) || hasClass(u, 'assassin', 'fighter');
 }
 /**
- * BLITZKRIEG (B18) - THẢ GIỮ HÀNG: true khi đội đang ở kế hoạch 'blitzkrieg' (và công tắc bật). sim.ts coi như tín hiệu `assassinStrike` đã bật cho `backlineHoldDistance`/`assassinHoldDistance`
- * và hai hàm lùi tương ứng, nên hậu tuyến + sát thủ không đứng chờ/lùi sau tiền tuyến mà xông cùng cả đội. Không chốt như `assassinStrike` (hết kế hoạch thì luật giữ hàng áp lại). Thuần hàm, không rng.
+ * BLITZKRIEG (B18) - THẢ GIỮ HÀNG: true khi đội đang ở kế hoạch 'blitzkrieg' (và công tắc bật) và `u` là mũi nhọn (`isBlitzSpearhead`, hoặc không truyền `u`).
+ * Hậu tuyến thuần (pháp sư/xạ thủ/hỗ trợ) vẫn giữ hàng sau tiền tuyến để không lao vào tầm cận chiến địch. Thuần hàm, không rng.
  */
-function blitzkriegReleasesHold(plan) {
-    return exports.ENABLE_BLITZKRIEG && plan.kind === 'blitzkrieg';
+function blitzkriegReleasesHold(plan, u) {
+    return exports.ENABLE_BLITZKRIEG && plan.kind === 'blitzkrieg' && (!u || isBlitzSpearhead(u));
 }
 /** Hệ số điểm mục tiêu của BLITZKRIEG (nhân vào điểm trong `Sim.pickTarget`; < 1 = ưu tiên): chỉ MŨI NHỌN (`isBlitzSpearhead`) của đội đang ở 'blitzkrieg' mới bị ảnh hưởng, địch trong dải lối phá x BLITZKRIEG_SCORE_MULT. */
 function blitzkriegTargetFactor(u, enemy, plan) {

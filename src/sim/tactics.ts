@@ -167,14 +167,15 @@ export const PLAN_LOCK_DURATION = 7;
 
 /** BLITZKRIEG: số dải Y; dải yếu nhất <= WEAK_RATIO x trung bình thì đột phá; MARGIN = trễ chống đổi sát ngưỡng; SCORE_MULT = hệ số điểm (< 1 = ưu tiên) cho địch trong dải lối phá. */
 export const BLITZKRIEG_Y_BANDS = 3;
-export const BLITZKRIEG_WEAK_RATIO = 0.75;
-export const BLITZKRIEG_SWITCH_MARGIN = 0.12;
-export const BLITZKRIEG_SCORE_MULT = 0.6; // B18: hạ từ 0.85 để mũi nhọn thực sự dồn vào dải yếu (chưa đo cân bằng, xem PROGRESS.md)
+export const BLITZKRIEG_WEAK_RATIO = 0.65;
+export const BLITZKRIEG_SWITCH_MARGIN = 0.10;
+export const BLITZKRIEG_SCORE_MULT = 0.85; // Giữ 0.85: ưu tiên dải yếu nhưng không bỏ qua địch sát mặt để chạy ngang sân
 
-/** PINCER: trần trọng số bọc sườn của quân CÁNH (nâng 0.45 -> 0.7 ở B17 vì trung tâm đã đứng giữ trục, chỉ còn cánh bọc); dàn đều khi dải mạnh nhất <= BALANCE_MAX_RATIO x dải yếu nhất. */
+/** PINCER: trần trọng số bọc sườn của quân CÁNH; dàn đều khi dải mạnh nhất <= BALANCE_MAX_RATIO x dải yếu nhất và đủ quân tối thiểu. */
 export const PINCER_FLANK_MAX_MULT = 0.7;
 export const PINCER_FLANK_SPREAD = 135; // B17: biên độ giãn cánh khi ở kế hoạch Pincer (rộng hơn 75px thường để hai cánh khép rõ)
-export const PINCER_BALANCE_MAX_RATIO = 1.35;
+export const PINCER_BALANCE_MAX_RATIO = 1.20;
+export const PINCER_MIN_UNITS = 4;
 
 /**
  * PINCER có TRUNG TÂM giữ chân (B17). Công tắc riêng: tắt = quay về luật cũ (mọi quân tiến đều chọn cánh). Quyết định KHÔNG thêm luật đi riêng, chỉ đổi vai:
@@ -252,12 +253,14 @@ function evaluatePlan(team: number, units: Unit[], current: TeamPlan, bushes: re
   }
   let populated = 0;
   let total = 0;
+  let totalCount = 0;
   let weakest = -1;
   let strongest = -1;
   for (let b = 0; b < BLITZKRIEG_Y_BANDS; b++) {
     if (count[b] === 0) continue;
     populated++;
     total += strength[b];
+    totalCount += count[b];
     if (weakest < 0 || strength[b] < strength[weakest]) weakest = b;
     if (strongest < 0 || strength[b] > strength[strongest]) strongest = b;
   }
@@ -282,7 +285,11 @@ function evaluatePlan(team: number, units: Unit[], current: TeamPlan, bushes: re
     }
   }
   if (canAmbush(team, units, bushes, nowSec, ambushLockoutUntil)) return { kind: 'ambush', band: -1 };
-  if (ENABLE_PINCER && strength[weakest] > 0 && strength[strongest] <= PINCER_BALANCE_MAX_RATIO * strength[weakest]) return { kind: 'pincer', band: -1 };
+  if (ENABLE_PINCER && totalCount >= PINCER_MIN_UNITS && strength[weakest] > 0 && strength[strongest] <= PINCER_BALANCE_MAX_RATIO * strength[weakest]) {
+    let allyCount = 0;
+    for (const a of units) if (a.alive && a.team === team) allyCount++;
+    if (allyCount >= PINCER_MIN_UNITS) return { kind: 'pincer', band: -1 };
+  }
   return NO_CHOICE;
 }
 
@@ -360,11 +367,11 @@ export function isBlitzSpearhead(u: Unit): boolean {
 }
 
 /**
- * BLITZKRIEG (B18) - THẢ GIỮ HÀNG: true khi đội đang ở kế hoạch 'blitzkrieg' (và công tắc bật). sim.ts coi như tín hiệu `assassinStrike` đã bật cho `backlineHoldDistance`/`assassinHoldDistance`
- * và hai hàm lùi tương ứng, nên hậu tuyến + sát thủ không đứng chờ/lùi sau tiền tuyến mà xông cùng cả đội. Không chốt như `assassinStrike` (hết kế hoạch thì luật giữ hàng áp lại). Thuần hàm, không rng.
+ * BLITZKRIEG (B18) - THẢ GIỮ HÀNG: true khi đội đang ở kế hoạch 'blitzkrieg' (và công tắc bật) và `u` là mũi nhọn (`isBlitzSpearhead`, hoặc không truyền `u`).
+ * Hậu tuyến thuần (pháp sư/xạ thủ/hỗ trợ) vẫn giữ hàng sau tiền tuyến để không lao vào tầm cận chiến địch. Thuần hàm, không rng.
  */
-export function blitzkriegReleasesHold(plan: TeamPlan): boolean {
-  return ENABLE_BLITZKRIEG && plan.kind === 'blitzkrieg';
+export function blitzkriegReleasesHold(plan: TeamPlan, u?: Unit): boolean {
+  return ENABLE_BLITZKRIEG && plan.kind === 'blitzkrieg' && (!u || isBlitzSpearhead(u));
 }
 
 /** Hệ số điểm mục tiêu của BLITZKRIEG (nhân vào điểm trong `Sim.pickTarget`; < 1 = ưu tiên): chỉ MŨI NHỌN (`isBlitzSpearhead`) của đội đang ở 'blitzkrieg' mới bị ảnh hưởng, địch trong dải lối phá x BLITZKRIEG_SCORE_MULT. */
@@ -1254,3 +1261,14 @@ export function targetClassFactor(
   return 1;
 }
 
+
+
+// ---- Chống dồn mục tiêu (anti-focus, Phiên 254) ----
+/** Chia giao tranh thành nhiều cặp đối đầu thay vì cả đội dồn vào vài địch gần nhất: điểm chọn mục tiêu của `pickTarget` nhân thêm (1 + ANTI_FOCUS_STEP * số đồng đội ĐÃ nhắm địch đó, tối đa ANTI_FOCUS_CAP). Điểm càng THẤP càng được nhắm nên địch bị nhiều người nhắm sẽ kém ưu tiên. Thuần hàm, không rng. ENABLE_ANTI_FOCUS = false: tắt (để so A/B). */
+export const ENABLE_ANTI_FOCUS = true;
+export const ANTI_FOCUS_STEP = 0.25;
+export const ANTI_FOCUS_CAP = 4;
+export function antiFocusFactor(allyTargeting: number): number {
+  if (!ENABLE_ANTI_FOCUS || allyTargeting <= 0) return 1;
+  return 1 + ANTI_FOCUS_STEP * Math.min(allyTargeting, ANTI_FOCUS_CAP);
+}

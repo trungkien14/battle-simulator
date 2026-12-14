@@ -389,7 +389,7 @@
       {
         "id": "freeze_shock",
         "name": "Freeze Shock",
-        "manaCost": 55,
+        "manaCost": 52,
         "cooldown": 8,
         "range": 100,
         "multiplier": 2.4
@@ -397,7 +397,7 @@
       {
         "id": "fusion_bolt",
         "name": "Fusion Bolt",
-        "manaCost": 55,
+        "manaCost": 52,
         "cooldown": 7.5,
         "range": 110,
         "multiplier": 2.3
@@ -405,7 +405,7 @@
       {
         "id": "ice_beam",
         "name": "Ice Beam",
-        "manaCost": 45,
+        "manaCost": 50,
         "cooldown": 6,
         "range": 150,
         "multiplier": 1.8
@@ -416,6 +416,65 @@
         "manaCost": 10,
         "cooldown": 7.5,
         "range": 75,
+        "multiplier": 0
+      }
+    ]
+  },
+  {
+    "id": "cresselia",
+    "classes": ["support", "mage"],
+    "name": "Cresselia",
+    "color": "#f472b6",
+    "size": 26,
+    "cost": 120,
+    "stats": {
+      "maxHp": 420,
+      "physicalAttack": 5,
+      "magicAttack": 12,
+      "maxMana": 100,
+      "armor": 5.5,
+      "magicDefense": 8.5,
+      "attackSpeed": 0.85,
+      "moveSpeed": 36,
+      "dodge": 0.03,
+      "hpRegen": 12,
+      "manaRegen": 16,
+      "attackRange": 110,
+      "critRate": 0.15,
+      "critDamage": 1.5,
+      "tenacity": 0.45
+    },
+    "skills": [
+      {
+        "id": "moonlight",
+        "name": "Moonlight",
+        "manaCost": 55,
+        "cooldown": 11,
+        "range": 60,
+        "multiplier": 2.5
+      },
+      {
+        "id": "safeguard",
+        "name": "Safeguard",
+        "manaCost": 50,
+        "cooldown": 13,
+        "range": 60,
+        "multiplier": 0
+      },
+      {
+        "id": "psychic",
+        "name": "Psychic",
+        "manaCost": 50,
+        "cooldown": 7,
+        "range": 165,
+        "multiplier": 1.85
+      },
+      {
+        "id": "dash",
+        "name": "Dash",
+        "manaCost": 10,
+        "cooldown": 7.5,
+        "range": 80,
         "multiplier": 0
       }
     ]

@@ -1,6 +1,8 @@
 import { PaintStyle, Skia, StrokeCap } from '@shopify/react-native-skia';
 import type { SkCanvas, SkPaint, SkPicture } from '@shopify/react-native-skia';
 import { ARENA_MAX_Y, ARENA_MIN_Y } from '../sim/arena';
+import { findChokes, pickDefensePoint } from '../sim/defense';
+import type { Choke } from '../sim/defense';
 import type { Sim } from '../sim/sim';
 import { AMBUSH_TRIGGER_PAD, BLITZKRIEG_Y_BANDS, isAmbushBait, isBlitzSpearhead, isFrontline, isPincerCenter, pincerFlankSide } from '../sim/tactics';
 import type { TeamPlanKind } from '../sim/tactics';
@@ -34,6 +36,24 @@ const ROAD_R = WORLD.wallX + WORLD.wallW / 2;
 const PINCER_BULGE = 0.34; // độ phình của cánh = tỉ lệ này x nửa chiều cao sân
 const PINCER_END_OFFSET_Y = 34; // tách 2 đầu mũi tên gọng kìm khỏi tâm địch để không đè nhau
 const MIN_ARROW_LEN = 48; // hai bên đã dính nhau (mũi tên ngắn hơn) thì không vẽ
+
+/** B23 bước 1 (chỉ để kiểm tra bằng mắt): vẽ chấm ĐIỂM THỦ (cổ chai) mỗi đội, kể cả lúc đặt quân. Chưa nối vào sim. Đặt false để tắt. */
+export const SHOW_DEFENSE_POINTS = true;
+
+let chokeCache: { version: number; chokes: Choke[] } | null = null;
+/** Cổ chai của địa hình hiện tại, chỉ tính lại khi `sim.terrainVersion` đổi (findChokes là O(N^2)). */
+function getChokes(sim: Sim): Choke[] {
+  if (!chokeCache || chokeCache.version !== sim.terrainVersion) chokeCache = { version: sim.terrainVersion, chokes: findChokes(sim.terrain.blobs) };
+  return chokeCache.chokes;
+}
+
+/** Điểm thủ: vòng đường kính = bề rộng khe + chấm đặc ở tâm, màu đội. */
+function drawDefensePoint(canvas: SkCanvas, p: SkPaint, rgb: string, c: Choke, pulse: number) {
+  pen(p, rgb, 0.55 + 0.3 * pulse, PaintStyle.Stroke, 2);
+  canvas.drawCircle(c.x, c.y, c.gap / 2, p);
+  pen(p, rgb, 0.9, PaintStyle.Fill);
+  canvas.drawCircle(c.x, c.y, 4, p);
+}
 
 let planPaint: SkPaint | null = null;
 /** Paint riêng (đầu mũi tên bo tròn); không dùng chung `getAAPaint` vì setStrokeCap sẽ rò sang các lớp vẽ khác. */
@@ -144,8 +164,11 @@ function drawAmbush(canvas: SkCanvas, p: SkPaint, rgb: string, sim: Sim, team: n
  * Gom tâm đội / tâm tiền tuyến MỘT lượt qua `sim.units` (O(số quân)); vẽ nằm dưới lớp thân quân, trên nền/đá.
  */
 export function buildPlanLayer(sim: Sim, now: number): SkPicture | null {
-  if (!planOverlay.enabled || sim.phase !== 'fighting') return null;
-  if (sim.planOf(0).kind === 'none' && sim.planOf(1).kind === 'none') return null;
+  if (!planOverlay.enabled) return null;
+  const fighting = sim.phase === 'fighting';
+  const showDefense = SHOW_DEFENSE_POINTS && sim.terrain.blobs.length > 1 && (fighting || sim.phase === 'placing');
+  const hasPlan = fighting && (sim.planOf(0).kind !== 'none' || sim.planOf(1).kind !== 'none');
+  if (!hasPlan && !showDefense) return null;
 
   const all = [{ x: 0, y: 0, n: 0 }, { x: 0, y: 0, n: 0 }]; // tổng tọa độ + số quân mỗi đội
   const front = [{ x: 0, y: 0, n: 0 }, { x: 0, y: 0, n: 0 }]; // riêng tiền tuyến
@@ -167,7 +190,14 @@ export function buildPlanLayer(sim: Sim, now: number): SkPicture | null {
   const canvas = rec.beginRecording(Skia.XYWHRect(0, 0, WORLD.w, WORLD.h));
   const p = getPlanPaint();
   const pulse = 0.5 + 0.5 * Math.sin(now * 5);
-  for (const team of [0, 1] as const) {
+  if (showDefense) {
+    const chokes = getChokes(sim);
+    for (const team of [0, 1] as const) {
+      const dp = pickDefensePoint(chokes, team);
+      if (dp) drawDefensePoint(canvas, p, TEAM_RGB[team], dp, pulse);
+    }
+  }
+  for (const team of hasPlan ? ([0, 1] as const) : []) {
     const plan = sim.planOf(team);
     const mine = all[team];
     const foe = all[1 - team];

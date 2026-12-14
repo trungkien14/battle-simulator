@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.FLAT_LAYOUT = exports.NAV_CLEARANCE = exports.NAV_CELL = exports.USE_MAPGEN = exports.ENABLE_TERRAIN = void 0;
+exports.FLAT_LAYOUT = exports.NAV_CLEARANCE = exports.NAV_CELL = exports.ASYM_CHANCE = exports.USE_MAPGEN = exports.ENABLE_TERRAIN = void 0;
 exports.generateTerrain = generateTerrain;
 exports.buildNav = buildNav;
 exports.navSteer = navSteer;
@@ -21,6 +21,8 @@ const mapgen_1 = require("./mapgen");
 exports.ENABLE_TERRAIN = true;
 /** true = dùng `mapgen.ts` (bố cục mới, bến cạn đo theo cung); false = bộ sinh cũ trong file này (giữ làm phương án lùi). */
 exports.USE_MAPGEN = true;
+/** Xác suất một lần random cho địa hình LỆCH (hai nửa sân lấy từ 2 bản đồ độc lập, không đối xứng). 0 = luôn đối xứng như cũ. */
+exports.ASYM_CHANCE = 0.8;
 /** Cạnh ô lưới dẫn đường (px thế giới). */
 exports.NAV_CELL = 16;
 /** Đệm an toàn quanh vật cản khi đánh dấu ô bị chặn (px): lớn hơn bán kính va chạm quân (0.4 * size <= 12) cộng sai số tâm ô. */
@@ -198,11 +200,48 @@ const ARCHETYPES = [
     { id: 'lake', name: 'Hồ Trung Tâm', weight: 1, build: buildLake },
     { id: 'flat', name: 'Đồng Bằng', weight: 0.4, build: () => [] },
 ];
+/**
+ * Địa hình LỆCH: sinh 2 bản đồ độc lập rồi ghép (x < tâm lấy từ A, x > tâm lấy từ B; vật nằm đúng trục giữa như tường Hẻm Núi lấy từ cả hai nên không mất khung của bên nào).
+ * Một nửa số lần B CÙNG loại bố cục với A nhưng khác seed (cùng loại, hai bên sắp xếp khác nhau), nửa còn lại B tự chọn loại (hai bên khác loại).
+ * Không còn đối xứng đảm bảo công bằng nên chỉ dựa `validate` (liên thông trái-phải, <= 40% bị chặn); hết MAX_ATTEMPTS không đạt thì trả null để dùng bộ sinh đối xứng.
+ */
+function generateAsymmetric(rng) {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        const seedA = Math.floor(rng() * 4294967296) >>> 0;
+        const seedB = Math.floor(rng() * 4294967296) >>> 0;
+        const sameLayout = rng() < 0.5;
+        try {
+            const a = (0, mapgen_1.generateMap)(seedA);
+            const b = (0, mapgen_1.generateMap)(seedB, sameLayout ? a.layout : undefined);
+            const blobs = [];
+            for (const c of a.terrain)
+                if (c.x <= CX + 0.5)
+                    blobs.push({ x: c.x, y: c.y, r: c.r, kind: c.kind });
+            for (const c of b.terrain)
+                if (c.x >= CX - 0.5)
+                    blobs.push({ x: c.x, y: c.y, r: c.r, kind: c.kind });
+            if (blobs.length > 0 && !validate(blobs))
+                continue;
+            const nameA = mapgen_1.LAYOUTS.find((l) => l.id === a.layout)?.name ?? a.layout;
+            const nameB = mapgen_1.LAYOUTS.find((l) => l.id === b.layout)?.name ?? b.layout;
+            return { id: a.layout, name: a.layout === b.layout ? `${nameA} (lệch)` : `${nameA} + ${nameB}`, blobs };
+        }
+        catch {
+            // generateMap hết 40 lượt: thử seed khác
+        }
+    }
+    return null;
+}
 /** Sinh một bố cục ngẫu nhiên hợp lệ từ `rng` (có seed nên tất định theo chuỗi gọi). */
 function generateTerrain(rng) {
     if (!exports.ENABLE_TERRAIN)
         return exports.FLAT_LAYOUT;
     if (exports.USE_MAPGEN) {
+        if (rng() < exports.ASYM_CHANCE) {
+            const asym = generateAsymmetric(rng);
+            if (asym)
+                return asym;
+        }
         // Mỗi lần thử tiêu đúng 1 giá trị rng (tất định theo chuỗi gọi); seed khác nhau cho ra bố cục khác nhau.
         for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             const seed = Math.floor(rng() * 4294967296) >>> 0;

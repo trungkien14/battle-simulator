@@ -169,6 +169,8 @@ export interface Unit {
   retreatReadyAt?: number; // trước mốc này không được vào rút lui lại (khóa chống lặp rút-đánh)
   retreatRestUntil?: number; // đã nép xong và đang đứng NGHỈ hồi phục đến mốc này (giây sim); undefined = chưa nghỉ
   kyuremDrRemaining?: number; // thời gian còn lại (giây) của hiệu ứng giảm 20% sát thương nhận vào từ đòn đánh thường AoE của Black Kyurem
+  safeguardRemaining?: number; // thời gian còn lại (giây) của khiên Safeguard giảm khống chế từ Cresselia
+  safeguardCharge?: number; // độ bền khiên Safeguard 1..0 (mỗi đòn bị giảm trừ một mức, về 0 thì vỡ); undefined = chưa bị đánh (coi như 1)
   auraSlow?: number; // hệ số làm chậm tốc đánh & tốc chạy từ aura địch (vd Black Kyurem, 0..1)
   bushId?: number; // id cụm bụi cỏ đang đứng trong (undefined = ngoài bụi), cập nhật O(1) đầu mỗi tick
   revealUntil?: number; // mốc (giây sim) hết bị lộ sau khi đánh thường hoặc tung chiêu từ trong bụi

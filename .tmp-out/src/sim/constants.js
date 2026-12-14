@@ -32,6 +32,6 @@ exports.METEOR_DAMAGE_FRAC_MAX = 0.4; // Mức TỐI ĐA (% maxHp) sau METEOR_RA
 exports.METEOR_LEAD_BIAS = 0.35; // Khi chọn quân làm tâm rơi: quân của đội đang dẫn (tổng máu cao hơn) có trọng số 1.35 so với 1.0 (lệch nhẹ thôi)
 exports.METEOR_STUN_DURATION = 0.6; // Thời gian choáng khi trúng đòn va chạm (giây)
 exports.METEOR_DOUBLE_AFTER_SEC = 120; // Từ mốc này (giây kể từ lúc bắt đầu trận, 2 phút) mỗi lần thiên thạch rơi là 2 viên CÙNG LÚC (chu kỳ rơi giữ nguyên)
-exports.METEOR_START_SEC = 23; // Thiên thạch chỉ BẮT ĐẦU rơi từ giây này (viên đầu tiên sinh đúng mốc này); cũng là gốc thời gian tăng sát thương (meteorDamageFrac)
-exports.METEOR_CROWD_SIDE_BONUS = 0.07; // Xác suất thiên thạch nhắm vào BÊN ĐÔNG HƠN (nhiều quân sống hơn) được CỘNG thêm 7 điểm phần trăm so với khi chỉ tính trọng số hiện có (chỉ áp nhánh nhắm theo quân 80%)
+exports.METEOR_START_SEC = 30; // Thiên thạch chỉ BẮT ĐẦU rơi từ giây này (viên đầu tiên sinh đúng mốc này); cũng là gốc thời gian tăng sát thương (meteorDamageFrac)
+exports.METEOR_CROWD_SIDE_BONUS = 0.4; // Bonus xác suất TỐI ĐA cho BÊN ĐÔNG HƠN (nhiều quân sống hơn); bonus thực = 0.4 x |n0-n1|/(n0+n1): 10v9 ~ +2 điểm %, 2:1 ~ +13, 10v1 ~ +33 (chỉ áp nhánh nhắm theo quân 80%). Trước là cố định 0.07 không phụ thuộc độ chênh
 exports.METEOR_CROWD_SIDE_MAX_PROB = 0.95; // Trần xác suất bên đông sau khi cộng thêm (không bao giờ bỏ rơi bên còn lại hoàn toàn)

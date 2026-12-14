@@ -35,7 +35,20 @@ export const METEOR_DAMAGE_FRAC_MAX = 0.4; // Mức TỐI ĐA (% maxHp) sau METE
 export const METEOR_LEAD_BIAS = 0.35; // Khi chọn quân làm tâm rơi: quân của đội đang dẫn (tổng máu cao hơn) có trọng số 1.35 so với 1.0 (lệch nhẹ thôi)
 export const METEOR_STUN_DURATION = 0.6; // Thời gian choáng khi trúng đòn va chạm (giây)
 export const METEOR_DOUBLE_AFTER_SEC = 120; // Từ mốc này (giây kể từ lúc bắt đầu trận, 2 phút) mỗi lần thiên thạch rơi là 2 viên CÙNG LÚC (chu kỳ rơi giữ nguyên)
-export const METEOR_START_SEC = 28; // Thiên thạch chỉ BẮT ĐẦU rơi từ giây này (viên đầu tiên sinh đúng mốc này); cũng là gốc thời gian tăng sát thương (meteorDamageFrac)
-export const METEOR_CROWD_SIDE_BONUS = 0.07; // Xác suất thiên thạch nhắm vào BÊN ĐÔNG HƠN (nhiều quân sống hơn) được CỘNG thêm 7 điểm phần trăm so với khi chỉ tính trọng số hiện có (chỉ áp nhánh nhắm theo quân 80%)
-export const METEOR_CROWD_SIDE_MAX_PROB = 0.95; // Trần xác suất bên đông sau khi cộng thêm (không bao giờ bỏ rơi bên còn lại hoàn toàn)
+export const METEOR_START_SEC = 30; // Thiên thạch chỉ BẮT ĐẦU rơi từ giây này (viên đầu tiên sinh đúng mốc này); cũng là gốc thời gian tăng sát thương (meteorDamageFrac)
+export const METEOR_CROWD_SIDE_BONUS = 0.8; // Bonus xác suất TỐI ĐA cho BÊN ĐÔNG HƠN (nhiều quân sống hơn); bonus thực = 0.8 x |n0-n1|/(n0+n1): 10v9 ~ +4 điểm %, 2:1 ~ +27, 10v1 ~ +65 (bị trần METEOR_CROWD_SIDE_MAX_PROB chặn; chỉ áp nhánh nhắm theo quân 80%). Phiên 255: 0.4 -> 0.8 (trước đó 0.07 cố định)
+export const METEOR_CROWD_SIDE_MAX_PROB = 1; // Trần xác suất bên đông sau khi cộng thêm; Phiên 255: 0.95 -> 1 (bên đông có thể chắc chắn bị chọn ở nhánh nhắm theo quân 80%)
 
+export const METEOR_CROWD_DAMAGE_BONUS = 0.2; // Dame thiên thạch cộng thêm cho BÊN ĐÔNG HƠN, KHÔNG tính vào trần METEOR_DAMAGE: thêm = maxHp x 0.2 x |n0-n1|/(n0+n1) (10v9 ~ +1% maxHp, 2:1 ~ +6.7%, 10v1 ~ +16%, tối đa +20%); cộng vào sau trần rồi mới qua mitigate. Bên ít quân không bị cộng. Phiên 255
+
+// ---- Phiên 256: thiên thạch chỉ rơi khi hai bên chênh quân đủ lớn; chênh càng nhiều càng dày và càng nhanh ----
+export const METEOR_GAP_MIN = 6; // Chênh quân sống |n0-n1| nhỏ hơn mốc này thì thiên thạch KHÔNG rơi (trừ ngoại lệ 1-3 vs 7-9 bên dưới); từ mốc này trở lên bắt đầu rơi
+export const METEOR_GAP_FULL = 24; // Chênh quân đạt mức này (hoặc hơn) thì thiên thạch dày + nhanh TỐI ĐA (tuyến tính từ METEOR_SCALE_MIN_GAP tới đây)
+export const METEOR_SCALE_MIN_GAP = 9; // Phiên 258: cơ chế SCALE (dame cộng thêm METEOR_CROWD_DAMAGE_BONUS, số viên/đợt METEOR_GAP_EXTRA_MAX, chu kỳ METEOR_GAP_INTERVAL_MIN_SCALE) CHỈ áp khi chênh quân sống |n0-n1| > mốc này (tức >= 10); chênh <= 9 thì thiên thạch rơi ở mức gốc (vẫn qua cổng METEOR_GAP_MIN)
+export const METEOR_GAP_SMALL_MAX = 3; // Ngoại lệ "123 với 789": bên ít quân có 1..3 quân VÀ bên đông có METEOR_GAP_BIG_MIN..METEOR_GAP_BIG_MAX quân thì vẫn cho rơi dù chênh < METEOR_GAP_MIN
+export const METEOR_GAP_BIG_MIN = 7;
+export const METEOR_GAP_BIG_MAX = 9;
+export const METEOR_GAP_EXTRA_MAX = 3; // Chênh tối đa: mỗi đợt rơi thêm tối đa bấy nhiêu viên (làm tròn theo mức chênh) cộng vào 1 viên gốc (2 viên sau METEOR_DOUBLE_AFTER_SEC)
+export const METEOR_GAP_INTERVAL_MIN_SCALE = 0.35; // Chênh tối đa: chu kỳ giữa hai đợt nhân hệ số này (nhân tiếp với meteorIntervalScale theo thời gian trận)
+export const METEOR_GAP_INTERVAL_FLOOR = 1.2; // Sàn chu kỳ (giây) sau mọi hệ số, để chênh tối đa + cuối trận không rơi liên tục không kẽ hở (mỗi viên tồn tại ~2.5s)
+export const METEOR_GAP_RECHECK_SEC = 2; // Lúc bị cổng chặn: lịch đợt kế luôn dời cách >= bấy nhiêu giây (> 1.5s để `meteorSpreadFactor` không giãn đội vô ích); cổng mở lại thì đợt đầu rơi trong <= bấy nhiêu giây
