@@ -2,8 +2,8 @@ import { PROTECT_BASIC_COST, PROTECT_CHARGES } from './constants';
 import { damageTakenAfterPassive } from './passives';
 import type { SkillCastEvent, Unit } from './types';
 
-/** Safeguard (Cresselia): giảm 70% thời lượng và cường độ khống chế nhận vào. */
-export const SAFEGUARD_CC_REDUCTION = 0.7;
+/** Safeguard (Cresselia): giảm 50% thời lượng và cường độ khống chế nhận vào. */
+export const SAFEGUARD_CC_REDUCTION = 0.5;
 /** Safeguard (Cresselia): trong lúc có khiên còn hiệu lực, sát thương nhận vào giảm 25%. Giảm một phần nên KHÔNG vào `isImmune`. */
 export const SAFEGUARD_DAMAGE_REDUCTION = 0.25;
 /** Safeguard: khiên có độ bền 1.0 (`safeguardCharge`), mỗi đòn bị giảm trừ một mức; về 0 thì vỡ (mất cả giảm sát thương lẫn kháng khống chế). Giống Protect (độ bền 1.0 chia PROTECT_CHARGES điểm): đòn chiêu vỡ ngay (1 đòn); đánh thường và từng nhịp Muda của Dio trừ PROTECT_BASIC_COST/PROTECT_CHARGES mỗi đòn (như Protect: Muda cũng tính là đòn thường). Đổi số đòn = đổi hằng số PROTECT_* trong constants.ts. */
@@ -13,7 +13,7 @@ export const SAFEGUARD_DIO_BASIC_HIT_COST = SAFEGUARD_BASIC_HIT_COST;
 
 /**
  * Áp dụng hiệu ứng khống chế (choáng/làm chậm) lên `target`. Thời lượng thực = baseDur * (1 - tenacity, tối đa giảm 85%), tối thiểu 0.1s.
- * Đang gồng Mega thì miễn nhiễm hoàn toàn (không thêm hiệu ứng). Có khiên Safeguard thì giảm thêm 70% thời lượng và mức làm chậm.
+ * Đang gồng Mega thì miễn nhiễm hoàn toàn (không thêm hiệu ứng). Có khiên Safeguard thì giảm thêm 50% thời lượng và mức làm chậm.
  */
 export function applyDebuff(target: Unit, type: 'stun' | 'slow', baseDur: number, value?: number, ignoreSafeguard = false) {
   if (target.megaTransformingUntil) return;

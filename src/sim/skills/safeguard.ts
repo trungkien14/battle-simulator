@@ -3,10 +3,13 @@ import type { SkillModule } from './skillTypes';
 
 const SAFEGUARD_DURATION = 5;
 const SAFEGUARD_ENEMY_SCAN = 280;
+// Số người tối đa nhận khiên mỗi lần tung (tính cả Cresselia).
+const SAFEGUARD_MAX_TARGETS = 6;
 
 /**
- * Safeguard (Cresselia): tạo khiên giảm khống chế 5s cho bản thân và đồng đội trong bán kính `sk.range`
- * khi có địch lại gần và ít nhất một đồng minh trong vùng chưa có khiên.
+ * Safeguard (Cresselia): tạo khiên giảm khống chế 5s cho tối đa `SAFEGUARD_MAX_TARGETS` người (tính cả bản thân)
+ * trong bán kính `sk.range`, ưu tiên người có tỉ lệ máu (hp/maxHp) thấp nhất.
+ * Chỉ tung khi có địch lại gần và ít nhất một người trong nhóm được chọn chưa có khiên.
  */
 export const safeguard: SkillModule = {
   id: 'safeguard',
@@ -24,9 +27,13 @@ export const safeguard: SkillModule = {
       const dy = a.y - u.y;
       return dx * dx + dy * dy <= r2;
     });
-    if (!allies.some((a) => (a.safeguardRemaining ?? 0) <= 1.0)) return false;
+    // Chọn tối đa SAFEGUARD_MAX_TARGETS người, tỉ lệ máu thấp trước (sort ổn định nên hòa thì giữ thứ tự host.units).
+    const chosen = [...allies]
+      .sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)
+      .slice(0, SAFEGUARD_MAX_TARGETS);
+    if (!chosen.some((a) => (a.safeguardRemaining ?? 0) <= 1.0)) return false;
 
-    for (const a of allies) {
+    for (const a of chosen) {
       a.safeguardRemaining = Math.max(a.safeguardRemaining ?? 0, SAFEGUARD_DURATION);
       a.safeguardCharge = 1; // tung (lại) = nạp đầy độ bền
     }

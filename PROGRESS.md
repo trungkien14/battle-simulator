@@ -10,6 +10,8 @@
 ## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 260
 
 ### A. Nợ KIỂM CHỨNG (làm trước khi thêm tính năng)
+- [A38] CHƯA KIỂM CHỨNG (Phiên 260): Safeguard chỉ che tối đa 6 người (tính cả Cresselia), ưu tiên tỉ lệ máu hp/maxHp thấp nhất (`SAFEGUARD_MAX_TARGETS`, `src/sim/skills/safeguard.ts`). Cresselia không được đảm bảo có khiên nếu máu cao hơn 6 người kia. Điều kiện tung (ít nhất 1 người khiên còn ≤ 1s) giờ xét trên nhóm được chọn. | `src/sim/skills/safeguard.ts` | THẤP
+- [A37] CHƯA KIỂM CHỨNG (Phiên 260): Safeguard giảm khống chế 70% -> 50% (`SAFEGUARD_CC_REDUCTION` 0.7 -> 0.5, `src/sim/combat.ts`, đã sửa comment). Chưa biết có text mô tả "70%" ở nơi khác (UI/`units.json`) không; comment `mitigate()` vẫn ghi 40% trong khi hằng số thực là 25%. | `src/sim/combat.ts` | THẤP
 - [A36] CHƯA KIỂM CHỨNG (Phiên 260): Cresselia `maxHp` 420 -> 380 (`units.json`); Moonlight hồi `u.maxHp * 0.1` cho mọi đồng đội trong tầm (`MOONLIGHT_CASTER_MAX_HP_HEAL_FRAC`, `src/sim/skills/moonlight.ts`), bỏ số hạng `magicAttack*multiplier` và 7% máu người nhận; trường `multiplier` 2.5 của moonlight trong `units.json` nay không còn được đọc. Cần `npm run typecheck`; 10% do người dùng chốt (~38 máu/lần), chỉnh cân bằng = sửa hằng số. | `src/sim/skills/moonlight.ts`, `src/data/units.json` | THẤP
 
 ### B. Tính năng/cải tiến CHƯA LÀM (chỉ làm khi bạn yêu cầu, từng cái một)
@@ -119,5 +121,7 @@
 - Phiên 258: scale thiên thạch (dame cộng thêm, số viên/đợt, chu kỳ) chỉ áp khi chênh quân > 9: `METEOR_SCALE_MIN_GAP` (`constants.ts`), `meteorGapSeverity` + `resolveMeteorImpact` (`sim.ts`) (xem A35). Chưa chạy typecheck.
 - Phiên 259: Learning.md: phân loại 66 câu hỏi vào 6 chủ đề (theo danh mục từ khóa), gộp còn 61 câu (bỏ 5 câu trùng ý). Không đổi code.
 - Phiên 260: Cresselia `maxHp` 380; Moonlight hồi theo 10% máu tối đa của Cresselia cho đồng đội (xem A36). Chưa chạy typecheck.
+- Phiên 260: Safeguard giảm khống chế còn 50% (xem A37). Chưa chạy typecheck.
+- Phiên 260: Safeguard tối đa 6 người, ưu tiên máu thấp (xem A38). Chưa chạy typecheck.
 ## Ghi chú kỹ thuật
 - Sát thương áp ngay trong tick nên thứ tự duyệt unit có ảnh hưởng nhỏ (deterministic theo id).
