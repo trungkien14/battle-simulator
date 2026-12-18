@@ -7,9 +7,11 @@
 4. Mỗi dòng Sổ việc: việc | vì sao | file/vị trí | ưu tiên.
 5. Kiến trúc/quyết định thiết kế -> CONTEXT.md, không ghi ở đây.
 
-## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 277
+## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 280
 
 ### A. Nợ KIỂM CHỨNG (làm trước khi thêm tính năng)
+- [A56] CHƯA KIỂM CHỨNG: `METEOR_CROWD_SIDE_BONUS` 0.8 -> 1.2 (thiên thạch dễ rơi vào bên đông hơn khi chênh quân; đã đọc `spawnMeteor` trong sim.ts: pNew = pBig + BONUS x |n0-n1|/(n0+n1), trần MAX_PROB 1, chỉ áp nhánh nhắm theo quân 90%; số lần gọi rng không đổi). Cần: `npm run typecheck` + xem 1 trận chênh quân (vd 20v10: bên đông bị rơi trúng rõ hơn). Lưu ý cổng chênh quân (METEOR_GAP_MIN) vẫn quyết định có rơi hay không. | rủi ro thấp (chỉ số liệu; đổi chuỗi rng nên replay cũ lệch) | `src/sim/constants.ts` | THẤP
+- [A55] CHƯA KIỂM CHỨNG: chấm điểm theo vai trò (`SCORE_WEIGHTS_BY_CLASS` theo class CHÍNH: xạ thủ .8/.1/.1, sát thủ .75/.15/.1, pháp sư .7/.1/.2, đấu sĩ .55/.35/.1, tanker .25/.65/.1, hỗ trợ .15/.2/.65; thứ tự dealt/taken/healed). Cần: `npm run typecheck` (đặc biệt `u.classes?.[0]` cùng kiểu `UnitClass`) + xem bảng điểm 1 trận có Regigigas/Cresselia. Phiên 280: ĐÃ trộn class phụ (chính 2/3 + phụ 1/3, `SCORE_SECONDARY_CLASS_MULT` 0.5; vd Lugia mage+tank = dealt .55/taken .28/healed .13, Cresselia support+mage = dealt .33/taken .17/healed .50). | rủi ro thấp (thuần hiển thị) | `src/sim/battleStats.ts` | THẤP
 - [A54] CHƯA KIỂM CHỨNG: `METEOR_GAP_INTERVAL_MIN_SCALE` 0.35 -> 0.3 (thiên thạch rơi nhanh hơn khi chênh quân lớn). Lưu ý: sàn `METEOR_GAP_INTERVAL_FLOOR` 2.2s vẫn chặn, nên hiệu quả rõ nhất đầu/giữa trận (~27-60s), cuối trận chênh tối đa gần như không đổi; muốn nhanh hơn nữa phải hạ sàn (đã nâng 1.2->2.2 cố ý vì Di sản). Cần: `npm run typecheck` + xem trận chênh lớn. | rủi ro thấp | `src/sim/constants.ts` | THẤP
 - [A53] CHƯA KIỂM CHỨNG: `METEOR_CROWD_DAMAGE_BONUS` 0.2 -> 0.25 (dame thiên thạch cộng thêm cho bên đông, tối đa +25% maxHp). Cần: `npm run typecheck` + xem 1 trận chênh quân lớn (vd 20v8) xem bên đông có chết quá nhanh không. Chưa đọc lại chỗ dùng hằng số trong `sim.ts` (`resolveMeteorImpact`), chỉ dựa mô tả trong comment. | rủi ro thấp (chỉ số liệu) | `src/sim/constants.ts` | THẤP
 - [A52] CHƯA KIỂM CHỨNG: Cresselia `attackRange` 110 -> 93.5 (-15%). Cần: `npm run typecheck` + xem 1 trận có Cresselia (93.5 vẫn >= MELEE_MAX_RANGE 55 nên vẫn orbit/kiting tầm xa; Psychic range 165 không đổi). | rủi ro thấp (chỉ số liệu) | `src/data/units.json` | THẤP
@@ -54,5 +56,8 @@
 - Phiên 275: Siết chấm điểm (trần vẫn 20): mũ đường cong 2, trọng số dealt 0.6/taken 0.15, thưởng sống sót 1.5 (A51).
 - Phiên 276: Giảm tầm đánh thường Cresselia 110 -> 93.5 (-15%) trong `units.json` (A52).
 - Phiên 277: Tăng dame thiên thạch theo chênh quân: `METEOR_CROWD_DAMAGE_BONUS` 0.2 -> 0.25 (A53); thiên thạch rơi nhanh hơn khi chênh: `METEOR_GAP_INTERVAL_MIN_SCALE` 0.35 -> 0.3 (A54), cả hai trong `constants.ts`.
+- Phiên 278: Chấm điểm theo vai trò: trọng số dealt/taken/healed theo class chính trong `battleStats.ts` (A55).
+- Phiên 279: Tăng xác suất thiên thạch rơi vào bên đông: `METEOR_CROWD_SIDE_BONUS` 0.8 -> 1.2 trong `constants.ts` (A56).
+- Phiên 280: Chấm điểm trộn class phụ vào trọng số (chính 2/3 + phụ 1/3) trong `battleStats.ts` (A55).
 ## Ghi chú kỹ thuật
 - Sát thương áp ngay trong tick nên thứ tự duyệt unit có ảnh hưởng nhỏ (deterministic theo id).

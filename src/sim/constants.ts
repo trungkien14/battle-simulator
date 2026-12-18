@@ -36,7 +36,7 @@ export const METEOR_LEAD_BIAS = 0.35; // Khi chọn quân làm tâm rơi: quân 
 export const METEOR_STUN_DURATION = 0.6; // Thời gian choáng khi trúng đòn va chạm (giây)
 export const METEOR_DOUBLE_AFTER_SEC = 120; // Từ mốc này (giây kể từ lúc bắt đầu trận, 2 phút) mỗi lần thiên thạch rơi là 2 viên CÙNG LÚC (chu kỳ rơi giữ nguyên)
 export const METEOR_START_SEC = 27; // Thiên thạch chỉ BẮT ĐẦU rơi từ giây này (viên đầu tiên sinh đúng mốc này); cũng là gốc thời gian tăng sát thương (meteorDamageFrac)
-export const METEOR_CROWD_SIDE_BONUS = 0.8; // Bonus xác suất TỐI ĐA cho BÊN ĐÔNG HƠN (nhiều quân sống hơn); bonus thực = 0.8 x |n0-n1|/(n0+n1): 10v9 ~ +4 điểm %, 2:1 ~ +27, 10v1 ~ +65 (bị trần METEOR_CROWD_SIDE_MAX_PROB chặn; chỉ áp nhánh nhắm theo quân 80%). Phiên 255: 0.4 -> 0.8 (trước đó 0.07 cố định)
+export const METEOR_CROWD_SIDE_BONUS = 1.2; // Bonus xác suất TỐI ĐA cho BÊN ĐÔNG HƠN (nhiều quân sống hơn); bonus thực = 1.2 x |n0-n1|/(n0+n1): 10v9 ~ +6 điểm %, 2:1 ~ +40, 10v1 ~ +98 (bị trần METEOR_CROWD_SIDE_MAX_PROB chặn; chỉ áp nhánh nhắm theo quân 90%). Phiên 255: 0.4 -> 0.8 (trước đó 0.07 cố định); Phiên 279: 0.8 -> 1.2
 export const METEOR_CROWD_SIDE_MAX_PROB = 1; // Trần xác suất bên đông sau khi cộng thêm; Phiên 255: 0.95 -> 1 (bên đông có thể chắc chắn bị chọn ở nhánh nhắm theo quân 80%)
 
 export const METEOR_CROWD_DAMAGE_BONUS = 0.25; // Dame thiên thạch cộng thêm cho BÊN ĐÔNG HƠN, KHÔNG tính vào trần METEOR_DAMAGE: thêm = maxHp x 0.25 x |n0-n1|/(n0+n1) (10v9 ~ +1.3% maxHp, 2:1 ~ +8.3%, 10v1 ~ +20%, tối đa +25%; Phiên 277: 0.2 -> 0.25); cộng vào sau trần rồi mới qua mitigate. Bên ít quân không bị cộng. Phiên 255
