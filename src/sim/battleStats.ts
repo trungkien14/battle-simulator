@@ -46,7 +46,7 @@ export interface StatRow {
   dealtShare: number;
   takenShare: number;
   healedShare: number;
-  /** Điểm đóng góp 0..~110 (xem `SCORE_*`); cả đội cộng lại ~100 + thưởng sống sót. */
+  /** Điểm đóng góp thang 0..`SCORE_MAX` (20), xem `SCORE_*`. */
   score: number;
 }
 
@@ -61,14 +61,19 @@ export interface TeamStats {
 }
 
 /**
- * Công thức điểm (thuần hàm, chỉ đọc số liệu, không ảnh hưởng sim): điểm = 100 x trung bình có trọng số của 3 phần trăm đóng góp
- * trong ĐỘI (gây sát thương / chịu sát thương / hồi máu) + thưởng sống sót. Thành phần nào tổng đội = 0 thì bỏ khỏi trung bình
- * (đội không có hồi máu thì không bị chia phần vô nghĩa). Chỉnh cân bằng = sửa 4 hằng số dưới.
+ * Công thức điểm (thuần hàm, chỉ đọc số liệu, không ảnh hưởng sim), TỐI ĐA `SCORE_MAX` = 20: với mỗi thành phần (gây sát thương /
+ * chịu sát thương / hồi máu) tính mức so với TRUNG BÌNH đội `ratio = phần trăm x số quân` (1 = bằng trung bình), đổi thành điểm thành phần
+ * `min(1, ratio / min(SCORE_FULL_RATIO, số quân)) ^ SCORE_CURVE` (phải gấp 2.5 lần trung bình mới đầy; mũ 2 làm quân làng nhàng bị
+ * trừ nặng). Điểm = trung bình có trọng số (bỏ thành phần tổng đội = 0) x (SCORE_MAX - SCORE_ALIVE_BONUS) + thưởng sống sót (1.5); đứng hứng đòn không đánh thì tối đa ~3 điểm (SCORE_W_TAKEN thấp).
+ * Chỉnh cân bằng = sửa các hằng số dưới.
  */
-const SCORE_W_DEALT = 0.55;
-const SCORE_W_TAKEN = 0.2; // chịu đòn thay đồng đội (tank) cũng là đóng góp
+const SCORE_MAX = 20;
+const SCORE_W_DEALT = 0.6; // sát thương gây ra là thước đo chính
+const SCORE_W_TAKEN = 0.15; // chịu đòn thay đồng đội (tank) cũng là đóng góp
 const SCORE_W_HEALED = 0.15;
-const SCORE_ALIVE_BONUS = 10;
+const SCORE_ALIVE_BONUS = 1.5; // quân chết tối đa 18.5, chỉ quân sống mới chạm SCORE_MAX = 20
+const SCORE_FULL_RATIO = 2.5; // gấp bao nhiêu lần mức trung bình đội thì thành phần đạt tối đa
+const SCORE_CURVE = 2; // >1: đường cong lồi, càng gần mức trung bình càng ít điểm
 
 /** Gom số liệu của một đội từ danh sách quân đã đặt (kể cả quân đã chết); sắp xếp theo ĐIỂM giảm dần (rows[0] = MVP). */
 export function summarizeTeam(roster: readonly Unit[], team: Team): TeamStats {
@@ -82,6 +87,9 @@ export function summarizeTeam(roster: readonly Unit[], team: Team): TeamStats {
     totalHealed += u.healingDone ?? 0;
   }
   const share = (v: number, total: number) => (total > 0 ? v / total : 0);
+  const n = members.length;
+  const fullRatio = Math.min(SCORE_FULL_RATIO, n); // đội 1-2 quân: không đòi gấp 2.5 lần vì phần trăm tối đa là 100%
+  const perf = (sh: number) => Math.pow(Math.min(1, (sh * n) / fullRatio), SCORE_CURVE);
   const wSum = (totalDealt > 0 ? SCORE_W_DEALT : 0) + (totalTaken > 0 ? SCORE_W_TAKEN : 0) + (totalHealed > 0 ? SCORE_W_HEALED : 0);
   const rows: StatRow[] = members.map((unit) => {
     const dealt = unit.damageDealt ?? 0;
@@ -90,8 +98,11 @@ export function summarizeTeam(roster: readonly Unit[], team: Team): TeamStats {
     const dealtShare = share(dealt, totalDealt);
     const takenShare = share(taken, totalTaken);
     const healedShare = share(healed, totalHealed);
-    const base = wSum > 0 ? (100 * (SCORE_W_DEALT * dealtShare + SCORE_W_TAKEN * takenShare + SCORE_W_HEALED * healedShare)) / wSum : 0;
-    const score = Math.round((base + (unit.alive ? SCORE_ALIVE_BONUS : 0)) * 10) / 10;
+    const base =
+      wSum > 0
+        ? ((SCORE_W_DEALT * perf(dealtShare) + SCORE_W_TAKEN * perf(takenShare) + SCORE_W_HEALED * perf(healedShare)) / wSum) * (SCORE_MAX - SCORE_ALIVE_BONUS)
+        : 0;
+    const score = Math.round(Math.min(SCORE_MAX, base + (unit.alive ? SCORE_ALIVE_BONUS : 0)) * 10) / 10;
     return { unit, dealt, taken, healed, dealtShare, takenShare, healedShare, score };
   });
   rows.sort((a, b) => b.score - a.score || b.dealt - a.dealt || b.healed - a.healed || a.unit.id - b.unit.id);

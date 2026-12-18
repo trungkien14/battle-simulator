@@ -439,7 +439,7 @@
       "dodge": 0.03,
       "hpRegen": 12,
       "manaRegen": 16,
-      "attackRange": 110,
+      "attackRange": 93.5,
       "critRate": 0.15,
       "critDamage": 1.5,
       "tenacity": 0.45

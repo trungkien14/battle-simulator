@@ -7,9 +7,11 @@
 4. Mỗi dòng Sổ việc: việc | vì sao | file/vị trí | ưu tiên.
 5. Kiến trúc/quyết định thiết kế -> CONTEXT.md, không ghi ở đây.
 
-## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 274
+## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 276
 
 ### A. Nợ KIỂM CHỨNG (làm trước khi thêm tính năng)
+- [A52] CHƯA KIỂM CHỨNG: Cresselia `attackRange` 110 -> 93.5 (-15%). Cần: `npm run typecheck` + xem 1 trận có Cresselia (93.5 vẫn >= MELEE_MAX_RANGE 55 nên vẫn orbit/kiting tầm xa; Psychic range 165 không đổi). | rủi ro thấp (chỉ số liệu) | `src/data/units.json` | THẤP
+- [A51] CHƯA KIỂM CHỨNG: siết điểm (Phiên 275) = đổi hằng số `SCORE_*` trong `battleStats.ts` (CURVE 1.5->2, W_DEALT 0.6, W_TAKEN 0.15, ALIVE_BONUS 1.5; trần 20 giữ). Cần: typecheck + xem bảng điểm 1 trận thật (MVP còn hợp lý, điểm quân thường thấp hơn trước). Lệnh: `npm run typecheck`. | rủi ro thấp (thuần hiển thị) | `src/sim/battleStats.ts` | THẤP
 
 ### B. Tính năng/cải tiến CHƯA LÀM (chỉ làm khi bạn yêu cầu, từng cái một)
 - [B13] Bùng nổ `castEvents` (Dio 100v100 đỉnh 1,478 event, seed 23757): giới hạn/gộp event spam ở phía sim, không chỉ ở render. | gây áp lực bộ nhớ + duyệt mảng | `src/sim/sim.ts` (lọc `castEvents` ở đầu `step`) | TRUNG BÌNH
@@ -47,5 +49,7 @@
 - Phiên 272: Sửa nút 👁 hiện trễ ~1s khi ẩn HUD lúc trận kết thúc: nguyên nhân là mount `BattleStatsPanel` nặng cùng lúc bỏ ẩn; nay panel mount sẵn lúc ended và ẩn bằng `display:none` (A48).
 - Phiên 273: Thêm chấm điểm + MVP mỗi đội vào `summarizeTeam`, bảng thống kê sắp theo điểm và hiện top 10/đội (A49).
 - Phiên 274: Làm rõ icon dame/tank/hồi máu trong bảng thống kê (ô màu + chữ to hơn) và nới chiều cao bảng (A50).
+- Phiên 275: Siết chấm điểm (trần vẫn 20): mũ đường cong 2, trọng số dealt 0.6/taken 0.15, thưởng sống sót 1.5 (A51).
+- Phiên 276: Giảm tầm đánh thường Cresselia 110 -> 93.5 (-15%) trong `units.json` (A52).
 ## Ghi chú kỹ thuật
 - Sát thương áp ngay trong tick nên thứ tự duyệt unit có ảnh hưởng nhỏ (deterministic theo id).
