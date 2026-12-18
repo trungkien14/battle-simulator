@@ -51,10 +51,13 @@ export function damageTakenAfterPassive(target: Unit, dmg: number): number {
   return Math.max(1, Math.round(dmg * (1 - reduction)));
 }
 
-/** Bọc sát thương `attacker` gây ra (trước `mitigate`): Blaze của Charizard. */
+/** Bọc sát thương `attacker` gây ra (trước `mitigate`): Blaze của Charizard, rồi hệ số nhịp trận hồi 3 (`Unit.paceDmg`, pacing.ts; không đặt = 1). */
 export function boostOutgoing(attacker: Unit, dmg: number): number {
-  if (dmg <= 0 || attacker.defId !== 'charizard') return dmg;
-  return Math.max(1, Math.round(dmg * (1 + Math.min(BLAZE_CAP, missingHpFrac(attacker)))));
+  if (dmg <= 0) return dmg;
+  let out = dmg;
+  if (attacker.defId === 'charizard') out = Math.max(1, Math.round(out * (1 + Math.min(BLAZE_CAP, missingHpFrac(attacker)))));
+  const pace = attacker.paceDmg ?? 1;
+  return pace > 1 ? Math.max(1, Math.round(out * pace)) : out;
 }
 
 /** Gọi khi đòn đánh thường của `attacker` chí mạng: Delta Stream của Rayquaza giảm hồi mọi chiêu. */

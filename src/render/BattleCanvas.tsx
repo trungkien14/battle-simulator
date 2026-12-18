@@ -503,6 +503,19 @@ export function BattleCanvas({ sim, width, height, scaleRef, camRef, camYRef, pi
             <Picture picture={terrainPic} />
           ))}
         {sim.wallActive && <Picture picture={wall} />}
+        {/* Vùng làm chậm của hố thiên thạch (B27): vòng tối + viền tím nhấp nháy, hiện dần 0.3s đầu, mờ dần 1s cuối; nằm dưới đá/quân */}
+        {sim.slowZones.map((z) => {
+          if (z.x + z.r < viewL || z.x - z.r > viewR) return null;
+          const t = sim.tick / 30;
+          const a = Math.min(1, Math.max(0, (t - z.bornAt) / 0.3)) * Math.min(1, Math.max(0, z.expireAt - t));
+          if (a <= 0) return null;
+          return (
+            <Group key={`sz-${z.id}`} opacity={a}>
+              <Circle cx={z.x} cy={z.y} r={z.r} color="rgba(49, 46, 129, 0.32)" />
+              <Circle cx={z.x} cy={z.y} r={z.r} color="rgba(167, 139, 250, 0.9)" style="stroke" strokeWidth={1.5} opacity={0.55 + 0.25 * Math.sin(t * 4)} />
+            </Group>
+          );
+        })}
         {/* Chướng ngại vật ngẫu nhiên: vòng đỏ cảnh báo 0.6s rồi tảng đá pixel, mờ dần 1s cuối (chỉ dựng node khi nằm trong khung nhìn) */}
         {sim.obstacles.map((o) => {
           if (o.id < 0) return null; // id âm = địa hình, đã vẽ trong terrainPic

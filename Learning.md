@@ -26,7 +26,7 @@
 ## (6) Logging, monitoring & debug
 - Render performance & frame budget: `FPS profiling`, `frame budget`, `JS thread bottleneck`, `client telemetry`, `imperative SkPicture batching`, `SkPath allocation & GC pressure`, `load shedding / event capping`, `offscreen rasterization cache`, `per-tick CPU budget`, `tail-latency spike smoothing`
 - Headless profiling & latency percentiles: `profiling`, `instrumentation overhead (probe vs raw)`, `p95/p99 tail latency`, `baseline vs treatment`, `microbenchmarking vs production runtime (V8 vs Hermes)`, `structured telemetry export (JSON/CSV)`, `scale/load testing (100v100)`, `artifact output directory`, `hot path optimization`, `algorithmic complexity O(N^2) vs O(N)`, `spatial grid O(1) lookup`, `per-tick cache / loop-invariant hoisting`, `stale data vs accuracy trade-off`, `before/after benchmark with same seed`
-- Read-only state introspection: `observability`, `read-only accessor`, `observer effect`, `debug overlay vs structured logs`
+- Read-only state introspection: `observability`, `read-only accessor`, `observer effect`, `debug overlay vs structured logs`, `metrics counters`, `snapshot-diff attribution vs call-site hook`
 - Chống dao động trạng thái: `flapping detection`, `minimum dwell time / hold-down timer`, `alert dampening (for:/keep_firing_for)`, `break-glass override`, `circuit breaker state`
 
 ## Câu hỏi (phân loại theo chủ đề; đã gộp câu trùng ý)
@@ -120,6 +120,8 @@ Headless profiling & latency percentiles
 - Khi tăng tải kiểm thử mô phỏng lên 100v100, những chỉ số nào trong báo cáo giúp phân biệt nghẽn thuật toán theo số lượng thực thể với chi phí cố định mỗi tick?
 
 Read-only state introspection
+- Khi cần đếm số liệu của một hệ thống có hàng chục điểm gây ra sự kiện rải rác, chèn bộ đếm vào từng điểm hay đối chiếu trạng thái giữa các mốc thì ít sót hơn, và số liệu có thể lệch ở đâu?
+- Khi chi phí đối chiếu trạng thái mỗi chu kỳ tăng theo bình phương số thực thể, cần theo dõi metric nào (p99 mỗi tick theo kích cỡ trận) để phát hiện trước khi release?
 - Khi cần xem trạng thái nội bộ của hệ thống đang chạy mà không làm đổi hành vi của nó, nên dùng cơ chế nào (log, metric, endpoint chỉ đọc) và chi phí đo ảnh hưởng gì?
 
 Chống dao động trạng thái

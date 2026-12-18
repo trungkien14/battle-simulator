@@ -4,13 +4,23 @@ import { BUSH_REVEAL_SEC, isStealthed } from '../sim/bush';
 import type { Sim } from '../sim/sim';
 import { LOW_HP_FRAC, tension } from '../sim/tension';
 import { WORLD } from '../sim/types';
-import type { Unit } from '../sim/types';
+import type { Unit, UnitTrait } from '../sim/types';
 import { getUnitSprite } from './sprites';
 import { planRoleColor } from './planOverlay';
 import { col, getAAPaint, pen } from './skiaDraw';
 import type { RenderSprite } from './sprites';
 
 const TEAM_COLOR = ['#3b82f6', '#ef4444'];
+
+/** Đội trưởng vẽ to hơn 10% (CHỈ render: `u.size` va chạm không đổi). */
+const CAPTAIN_DRAW_SCALE = 1.1;
+/** Màu chấm phẩm chất (B28): cuồng chiến đỏ, thần tốc vàng, bí thuật tím, kiên cố xanh. */
+const TRAIT_COLOR: Record<UnitTrait, string> = {
+  berserk: '#ef4444',
+  swift: '#facc15',
+  arcane: '#a855f7',
+  bulwark: '#38bdf8',
+};
 
 /** Màu thanh máu: xanh lá; khi ở cặp cuối mà máu <= 30% thì nhấp nháy đỏ/vàng (~4Hz, theo đồng hồ thật). */
 export function hpColor(u: Unit): string {
@@ -210,7 +220,8 @@ export function buildUnitLayer(sim: Sim, now: number, viewL: number, viewR: numb
     sprites.set(u.id, spr);
     if (u.x + 120 < viewL || u.x - 120 > viewR) continue; // ngoài khung nhìn: không ghi lệnh vẽ
 
-    const { pic, fw, fh, baseFw, drawSize, pose, flip, shadowScale } = spr;
+    const { pic, fw, fh, baseFw, drawSize: baseDraw, pose, flip, shadowScale } = spr;
+    const drawSize = u.squadRole === 'captain' ? baseDraw * CAPTAIN_DRAW_SCALE : baseDraw;
     const s = u.size;
 
     if (pickedId === u.id) {
@@ -263,6 +274,15 @@ export function buildUnitLayer(sim: Sim, now: number, viewL: number, viewR: numb
     // Chấm vai theo kế hoạch đội (B16): chấm 3x3 phía trên đầu trái thanh máu; null = không có kế hoạch/đang tắt
     const roleColor = planRoleColor(sim, u);
     if (roleColor) fill(barX, barY - 4, 3, 3, roleColor);
+    // Phẩm chất (B28): chấm 3x3 ngay sau chấm vai; Đội trưởng không có phẩm chất mà có vương miện vàng ở giữa thanh máu
+    if (u.trait) fill(barX + 4, barY - 4, 3, 3, TRAIT_COLOR[u.trait]);
+    if (u.squadRole === 'captain') {
+      const cx = Math.round(u.x);
+      fill(cx - 3, barY - 4, 7, 2, '#facc15'); // đế
+      fill(cx - 3, barY - 6, 1, 2, '#facc15'); // 3 mũi
+      fill(cx, barY - 6, 1, 2, '#facc15');
+      fill(cx + 3, barY - 6, 1, 2, '#facc15');
+    }
     if (revealedInBush) fill(barX + barW - 3, barY - 4, 3, 3, '#facc15');
     if (u.maxMana > 0) {
       fill(barX, barY + 3, barW, 1.5, '#00000088');

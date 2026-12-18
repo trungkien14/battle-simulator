@@ -637,6 +637,8 @@ export function isFrontline(u: Unit): boolean {
 
 /** Khe đệm (px, tâm-tâm): hậu tuyến đứng sau tanker gần mục tiêu nhất ít nhất chừng này. */
 const BACKLINE_OFFSET = 40;
+/** B28: Đội trưởng tiền tuyến (`squadRole === 'captain'`) được coi như đứng gần mục tiêu hơn chừng này (px) khi chọn mỏ neo của `holdBehindAnchor`; chỉnh cân bằng = sửa hằng số. */
+const CAPTAIN_ANCHOR_BIAS = 24;
 
 /**
  * Hậu tuyến giữ sau tiền tuyến: trả khoảng cách tối thiểu (tâm-tâm) tới `target` mà `u` được phép tiến tới
@@ -737,7 +739,8 @@ function holdBehindAnchor(u: Unit, target: Unit, units: Unit[], freeIfAhead: boo
   let anchorDist = Infinity;
   for (const a of units) {
     if (!a.alive || a.team !== u.team || a.id === u.id || !isFrontline(a)) continue;
-    const d = Math.hypot(a.x - target.x, a.y - target.y);
+    // B28: Đội trưởng tiền tuyến được ưu tiên làm mỏ neo (khoảng cách tính như đứng gần mục tiêu hơn CAPTAIN_ANCHOR_BIAS px)
+    const d = Math.hypot(a.x - target.x, a.y - target.y) - (a.squadRole === 'captain' ? CAPTAIN_ANCHOR_BIAS : 0);
     if (d < anchorDist) anchorDist = d;
   }
   if (anchorDist === Infinity) return null;

@@ -4,6 +4,7 @@ import { sound } from './src/audio/sound';
 import { BattleCanvas } from './src/render/BattleCanvas';
 import { notifyRedraw, useRedraw } from './src/render/redraw';
 import { PLAN_LABEL, planOverlay } from './src/render/planOverlay';
+import { BattleStatsPanel } from './src/render/BattleStatsPanel';
 import { hasSprite, prewarmSprites } from './src/render/sprites';
 import { Sim, sideOf } from './src/sim/sim';
 import { resetTension, tension, updateTension } from './src/sim/tension';
@@ -782,7 +783,7 @@ export default function App() {
             )}
           </View>
 
-          {!hudHidden && <Minimap camRef={camRef} camYRef={camYRef} scaleRef={scaleRef} areaW={area.w} areaH={area.h} />}
+          {!hudHidden && <Minimap sim={sim} camRef={camRef} camYRef={camYRef} scaleRef={scaleRef} areaW={area.w} areaH={area.h} />}
 
           {/* Chữ nổi khi một đội đổi kế hoạch (B16); hết hạn theo đồng hồ thật, ẩn ngoài lúc đang đánh hoặc khi tắt công tắc */}
           {planOn && sim.phase === 'fighting' && (
@@ -840,6 +841,19 @@ export default function App() {
               </View>
             );
           })}
+
+          {sim.phase === 'ended' && !hudHidden && (
+            <BattleStatsPanel
+              roster={sim.allUnits}
+              top={134}
+              maxHeight={Math.max(90, area.h - 134 - 58)}
+              maxWidth={Math.min(area.w - 24, 680)}
+              nameOf={(id) => defs.find((d) => d.id === id)?.name ?? id}
+              renderPortrait={(id, size) =>
+                PORTRAITS[id] ? <Portrait id={id} size={size} radius={3} /> : <View style={{ width: size, height: size, borderRadius: 3, backgroundColor: '#475569' }} />
+              }
+            />
+          )}
 
           {sim.phase === 'ended' && (
             <View pointerEvents="none" style={s.banner}>
@@ -1070,8 +1084,8 @@ export default function App() {
   );
 }
 
-/** Minimap 2D cả map: xanh | đường | đỏ, khung trắng = phần đang nhìn thấy (vị trí camX/camY). */
-function Minimap({ camRef, camYRef, scaleRef, areaW, areaH }: { camRef: React.MutableRefObject<number>; camYRef: React.MutableRefObject<number>; scaleRef: React.MutableRefObject<number>; areaW: number; areaH: number }) {
+/** Minimap 2D cả map: xanh | đường | đỏ, khung trắng = phần đang nhìn thấy (vị trí camX/camY), chấm tím = vùng làm chậm của hố thiên thạch (B27, chỉ đọc `sim.slowZones`). */
+function Minimap({ sim, camRef, camYRef, scaleRef, areaW, areaH }: { sim: Sim; camRef: React.MutableRefObject<number>; camYRef: React.MutableRefObject<number>; scaleRef: React.MutableRefObject<number>; areaW: number; areaH: number }) {
   useRedraw();
   const cam = camRef.current;
   const camY = camYRef.current;
@@ -1087,6 +1101,9 @@ function Minimap({ camRef, camYRef, scaleRef, areaW, areaH }: { camRef: React.Mu
         <View style={[s.miniSeg, { left: 0, width: roadL, backgroundColor: '#3b82f6' }]} />
         <View style={[s.miniSeg, { left: roadL, width: WORLD.wallW * k, backgroundColor: '#a98255' }]} />
         <View style={[s.miniSeg, { left: roadL + WORLD.wallW * k, right: 0, backgroundColor: '#ef4444' }]} />
+        {sim.slowZones.map((z) => (
+          <View key={`mini-sz-${z.id}`} style={{ position: 'absolute', left: (z.x - z.r) * k, top: (z.y - z.r) * k, width: z.r * 2 * k, height: z.r * 2 * k, borderRadius: z.r * k, backgroundColor: 'rgba(167, 139, 250, 0.7)' }} />
+        ))}
         <View style={[s.miniView, { left: cam * k, width: viewW * k, top: camY * k, height: viewH * k, bottom: undefined }]} />
       </View>
     </View>
@@ -1275,16 +1292,16 @@ const s = StyleSheet.create({
   miniSeg: { position: 'absolute', top: 0, bottom: 0, opacity: 0.9 },
   miniView: { position: 'absolute', top: -2, bottom: -2, borderWidth: 1.5, borderColor: '#f8fafc', borderRadius: 2 },
 
-  banner: { position: 'absolute', top: '36%', left: 0, right: 0, alignItems: 'center' },
+  banner: { position: 'absolute', top: 76, left: 0, right: 0, alignItems: 'center' },
   bannerBox: {
     backgroundColor: 'rgba(15, 23, 42, 0.9)',
     borderWidth: 2,
     borderRadius: 14,
-    paddingHorizontal: 28,
+    paddingHorizontal: 20,
     paddingVertical: 10,
   },
   bannerText: {
-    fontSize: 38,
+    fontSize: 24,
     fontWeight: '900',
     letterSpacing: 3,
     textShadowColor: 'rgba(0,0,0,0.8)',

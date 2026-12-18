@@ -108,6 +108,9 @@ export const CLASS_INFO: Record<UnitClass, { vi: string; en: string }> = {
   support: { vi: 'Hỗ trợ', en: 'Support' },
 };
 
+/** Phẩm chất đầu trận: cuồng chiến (đỏ), thần tốc (vàng), bí thuật (tím), kiên cố (xanh). */
+export type UnitTrait = 'berserk' | 'swift' | 'arcane' | 'bulwark';
+
 export interface UnitDef {
   id: string;
   name: string;
@@ -137,6 +140,12 @@ export interface Unit {
   maxMana: number;
   stats: Stats;
   baseStats?: Stats; // chỉ số gốc trước khi tiến hóa hoặc buff để reset trận đấu
+  /** Vai trò đầu trận (Ý 3, squadRoles.ts): 'captain' = Đội trưởng nhóm cùng defId (>= 2 quân); đặt ở Sim.start(), gỡ ở restartBattle. */
+  squadRole?: 'captain';
+  /** Phẩm chất ngẫu nhiên của Cận vệ / quân đi lẻ (squadRoles.ts). */
+  trait?: UnitTrait;
+  /** Bản chụp chỉ số TRƯỚC khi áp vai trò/phẩm chất, để restartBattle hoàn nguyên (không cộng dồn qua nhiều lần Bắt đầu). */
+  roleBase?: { maxHp: number; stats: Stats; baseStats?: Stats };
   cd: number; // thời gian hồi đòn đánh còn lại (giây)
   alive: boolean;
   hurtUntil?: number; // thời điểm kết thúc hiệu ứng chớp sáng trúng đòn (giây)
@@ -174,6 +183,11 @@ export interface Unit {
   auraSlow?: number; // hệ số làm chậm tốc đánh & tốc chạy từ aura địch (vd Black Kyurem, 0..1)
   bushId?: number; // id cụm bụi cỏ đang đứng trong (undefined = ngoài bụi), cập nhật O(1) đầu mỗi tick
   revealUntil?: number; // mốc (giây sim) hết bị lộ sau khi đánh thường hoặc tung chiêu từ trong bụi
+  statHp?: number; // mốc máu (>= 0) ở lần flush thống kê trước (battleStats.ts); chỉ để đối chiếu, không ảnh hưởng sim
+  damageDealt?: number; // thống kê trận: tổng sát thương đã gây cho địch (không tính overkill)
+  damageTaken?: number; // thống kê trận: tổng máu đã mất (kể cả thiên thạch/va đá)
+  healingDone?: number; // thống kê trận: tổng máu đã hồi cho mình và đồng đội (hồi thực, không tính phần vượt maxHp)
+  paceDmg?: number; // B28 Bước 3: hệ số sát thương gây ra theo nhịp trận (pacing.ts), Sim.step đặt mỗi tick; boostOutgoing đọc. undefined = 1
   ambushBushId?: number; // B21: id cụm bụi được ghim khi đội đang ở kế hoạch 'ambush' (cache, không tính lại mỗi tick)
 }
 
