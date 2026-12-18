@@ -159,6 +159,18 @@ export const ENABLE_AMBUSH = true;
 export const ENABLE_CHAIN_CC = true;
 
 /**
+ * DEFEND (B23 [2a], CHỈ CHỌN KẾ HOẠCH + NHÃN, chưa đổi cách đi; lùi-giữ-phản công là [2b]/[2c]): đội YẾU thế (sức mạnh = tổng máu x tổng dps xấp xỉ, mình / địch <= DEFEND_ENTER_RATIO) và có điểm thủ (cổ chai, defense.ts)
+ * và đã qua pha tập hợp thì vào 'defend'; ở lại tới khi tỉ lệ >= DEFEND_EXIT_RATIO (trễ chống rung; `planBroken` cho phép thoát sớm khi đạt ngưỡng này). Ưu tiên: BLITZKRIEG > AMBUSH > DEFEND > PINCER.
+ * Chỉ bên yếu mới thủ (hòa thì không ai thủ). dps xấp xỉ mỗi quân = (công vật lý + công phép) x tốc đánh (chưa tính chiêu/crit). Chỉnh cân bằng = sửa hằng số DEFEND_*; tắt = ENABLE_DEFEND = false.
+ * DEFEND_OVERRIDES_PINCER = false (tạm): 'defend' CHƯA có hành vi riêng ([2b]) nên KHÔNG được chặn PINCER (thế thì đội yếu mất gọng kìm mà không được gì); khi đó 'defend' chỉ lấp chỗ 'none' sau khi PINCER không đủ điều kiện. Làm xong [2b] thì đặt true để đúng ưu tiên B23 (BLITZKRIEG > AMBUSH > DEFEND > PINCER).
+ */
+export const ENABLE_DEFEND = true;
+export const DEFEND_OVERRIDES_PINCER = false;
+export const DEFEND_ENTER_RATIO = 0.75;
+export const DEFEND_EXIT_RATIO = 0.95;
+export const DEFEND_MIN_UNITS = 3;
+
+/**
  * Nhịp đánh giá lại kế hoạch (giây) và thời gian khóa tối thiểu một kế hoạch đã chọn (giây).
  * B19: khóa 7s (trước 2.5s) để mắt người theo kịp ý đồ; trong lúc khóa chỉ đổi khi kế hoạch VỠ (`planBroken`: Pincer mất một cánh hoặc trung tâm, Blitzkrieg dải lối phá hết địch).
  */
@@ -206,7 +218,7 @@ const CHAIN_CC_MIN_MULT = 0.7;
 const CHAIN_CC_MIN_HP_FRAC = 0.15;
 const CHAIN_CC_MAX_STUN_LEFT = 0.5;
 
-export type TeamPlanKind = 'none' | 'blitzkrieg' | 'pincer' | 'ambush';
+export type TeamPlanKind = 'none' | 'blitzkrieg' | 'pincer' | 'ambush' | 'defend';
 
 export interface TeamPlan {
   kind: TeamPlanKind;
@@ -236,12 +248,49 @@ interface PlanChoice {
   band: number;
 }
 const NO_CHOICE: PlanChoice = { kind: 'none', band: -1 };
+const DEFEND_CHOICE: PlanChoice = { kind: 'defend', band: -1 };
+
+/** dps xấp xỉ của một quân = (công vật lý + công phép) x tốc đánh; chưa tính chiêu/crit/xuyên giáp. Thuần hàm. */
+function approxDps(u: Unit): number {
+  return (u.stats.physicalAttack + u.stats.magicAttack) * u.stats.attackSpeed;
+}
+
+/** Sức mạnh đội = tổng máu x tổng dps xấp xỉ (cùng dạng định luật Lanchester); trả sức mạnh `team` / sức mạnh địch (Infinity khi địch hết hoặc địch không có dps). Thuần hàm, không rng. */
+function teamPowerRatio(team: number, units: Unit[]): number {
+  let myHp = 0;
+  let myDps = 0;
+  let foeHp = 0;
+  let foeDps = 0;
+  for (const u of units) {
+    if (!u.alive) continue;
+    const hp = Math.max(0, u.hp);
+    if (u.team === team) {
+      myHp += hp;
+      myDps += approxDps(u);
+    } else {
+      foeHp += hp;
+      foeDps += approxDps(u);
+    }
+  }
+  const foe = foeHp * foeDps;
+  return foe > 0 ? (myHp * myDps) / foe : Infinity;
+}
+
+/** B23 [2a]: đội có nên ở 'defend' không (có điểm thủ, đủ quân, yếu thế với trễ: vào khi <= ENTER, ở đến khi >= EXIT). Thuần hàm, không rng. */
+function wantsDefend(team: number, units: Unit[], current: TeamPlan, available: boolean): boolean {
+  if (!ENABLE_DEFEND || !available) return false;
+  let allies = 0;
+  for (const u of units) if (u.alive && u.team === team) allies++;
+  if (allies < DEFEND_MIN_UNITS) return false;
+  const ratio = teamPowerRatio(team, units);
+  return current.kind === 'defend' ? ratio < DEFEND_EXIT_RATIO : ratio <= DEFEND_ENTER_RATIO;
+}
 
 /**
  * Ứng viên kế hoạch từ tổng máu địch theo dải Y (xem khối chú thích trên), không xét khóa/nhịp. Thuần hàm, không rng; hòa thì dải có chỉ số nhỏ hơn thắng (tất định).
  * Cần >= 2 dải có địch; BLITZKRIEG xét trước (ngưỡng có trễ theo `current.kind`), rồi PINCER khi dàn đều; còn lại 'none'.
  */
-function evaluatePlan(team: number, units: Unit[], current: TeamPlan, bushes: readonly Bush[], nowSec: number, ambushLockoutUntil: number): PlanChoice {
+function evaluatePlan(team: number, units: Unit[], current: TeamPlan, bushes: readonly Bush[], nowSec: number, ambushLockoutUntil: number, defendAvailable: boolean): PlanChoice {
   if (current.kind === 'ambush') return { kind: 'ambush', band: -1 };
   const strength: number[] = new Array(BLITZKRIEG_Y_BANDS).fill(0);
   const count: number[] = new Array(BLITZKRIEG_Y_BANDS).fill(0);
@@ -265,7 +314,8 @@ function evaluatePlan(team: number, units: Unit[], current: TeamPlan, bushes: re
     if (strongest < 0 || strength[b] > strength[strongest]) strongest = b;
   }
   if (populated < 2) {
-    return canAmbush(team, units, bushes, nowSec, ambushLockoutUntil) ? { kind: 'ambush', band: -1 } : NO_CHOICE;
+    if (canAmbush(team, units, bushes, nowSec, ambushLockoutUntil)) return { kind: 'ambush', band: -1 };
+    return wantsDefend(team, units, current, defendAvailable) ? DEFEND_CHOICE : NO_CHOICE;
   }
   const avg = total / populated;
   const ratio = avg > 0 ? strength[weakest] / avg : 1;
@@ -285,11 +335,13 @@ function evaluatePlan(team: number, units: Unit[], current: TeamPlan, bushes: re
     }
   }
   if (canAmbush(team, units, bushes, nowSec, ambushLockoutUntil)) return { kind: 'ambush', band: -1 };
+  if (DEFEND_OVERRIDES_PINCER && wantsDefend(team, units, current, defendAvailable)) return DEFEND_CHOICE; // B23: ưu tiên đúng đặc tả chỉ khi 'defend' đã có hành vi riêng ([2b])
   if (ENABLE_PINCER && totalCount >= PINCER_MIN_UNITS && strength[weakest] > 0 && strength[strongest] <= PINCER_BALANCE_MAX_RATIO * strength[weakest]) {
     let allyCount = 0;
     for (const a of units) if (a.alive && a.team === team) allyCount++;
     if (allyCount >= PINCER_MIN_UNITS) return { kind: 'pincer', band: -1 };
   }
+  if (!DEFEND_OVERRIDES_PINCER && wantsDefend(team, units, current, defendAvailable)) return DEFEND_CHOICE; // chỉ khi PINCER không đủ điều kiện
   return NO_CHOICE;
 }
 
@@ -304,11 +356,12 @@ export function selectTeamPlan(
   nowSec: number,
   bushes: readonly Bush[] = [],
   ambushLockoutUntil = 0,
+  defendAvailable = false,
 ): TeamPlan {
   if (!ENABLE_PLAN_SELECTOR) return NO_PLAN;
   if (nowSec < current.evalAt) return current;
   const evalAt = nowSec + PLAN_EVAL_INTERVAL;
-  const next = evaluatePlan(team, units, current, bushes, nowSec, ambushLockoutUntil);
+  const next = evaluatePlan(team, units, current, bushes, nowSec, ambushLockoutUntil, defendAvailable);
   const snap = planSnapshot(team, units, current);
   if ((next.kind === current.kind && next.band === current.band) || (nowSec < current.lockUntil && !planBroken(team, units, current, snap))) {
     return { kind: current.kind, band: current.band, lockUntil: current.lockUntil, evalAt, ...snap };
@@ -345,6 +398,7 @@ function planBroken(team: number, units: Unit[], plan: TeamPlan, snap: { hadCent
     }
     return true;
   }
+  if (plan.kind === 'defend') return teamPowerRatio(team, units) >= DEFEND_EXIT_RATIO; // B23 [2a]: hồi sức đủ thì được thoát sớm
   if (plan.kind !== 'pincer') return false;
   let center = false;
   for (const a of units) {

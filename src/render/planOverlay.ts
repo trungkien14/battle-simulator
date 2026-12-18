@@ -22,7 +22,7 @@ import { pen } from './skiaDraw';
 export const planOverlay = { enabled: true };
 
 /** Tên hiển thị của từng kế hoạch (chuỗi rỗng = chưa có kế hoạch). */
-export const PLAN_LABEL: Record<TeamPlanKind, string> = { none: '', blitzkrieg: 'Đột phá', pincer: 'Gọng kìm', ambush: 'Mai phục' };
+export const PLAN_LABEL: Record<TeamPlanKind, string> = { none: '', blitzkrieg: 'Đột phá', pincer: 'Gọng kìm', ambush: 'Mai phục', defend: 'Thế thủ' };
 
 const TEAM_RGB = ['59, 130, 246', '239, 68, 68'];
 const SPEARHEAD_RGB = '251, 146, 60';
@@ -214,7 +214,7 @@ export function buildPlanLayer(sim: Sim, now: number): SkPicture | null {
       }
     } else if (plan.kind === 'ambush') {
       drawAmbush(canvas, p, rgb, sim, team, pulse);
-    } else {
+    } else if (plan.kind === 'pincer') {
       const wings = sim.wingsOf(team);
       const wingPts = [{ x: 0, y: 0, n: 0 }, { x: 0, y: 0, n: 0 }]; // tâm thật từng cánh: cùng luật chia cánh với `planRoleColor`
       if (wings) {

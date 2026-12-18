@@ -51,6 +51,7 @@ import { getMeteorAvoidanceVector, tryMeteorSkillEvasion } from './meteorEvasion
 import { ENABLE_SLOW_ZONE, SLOW_ZONE_LIFE, SLOW_ZONE_MAX, SLOW_ZONE_RADIUS_FRAC, slowZoneMult } from './slowZone';
 import type { SlowZone } from './slowZone';
 import { paceAt } from './pacing';
+import { findChokes, pickDefensePoint } from './defense';
 
 // Giữ nguyên đường import cũ của các file khác (App, BattleCanvas, ...): các hàm hình học sân nay nằm ở arena.ts.
 export { ARENA_MAX_Y, ARENA_MIN_Y, clampX, clampY };
@@ -226,6 +227,15 @@ export class Sim implements SkillHost {
   private dangerScanOn = false;
   /** Kế hoạch tấn công theo ĐỘI (bộ chọn một kế hoạch/đội, xem tactics.ts `selectTeamPlan`). Tính lại đầu `step()` mỗi PLAN_EVAL_INTERVAL, khóa PLAN_LOCK_DURATION; reset ở `start()`. */
   private teamPlans: [TeamPlan, TeamPlan] = [NO_PLAN, NO_PLAN];
+  /** B23 [2a]: cache đội nào có điểm thủ (cổ chai, defense.ts) trong địa hình hiện tại; chỉ tính lại khi `terrainVersion` đổi (findChokes O(N^2)). */
+  private chokeCache: { ver: number; has: [boolean, boolean] } = { ver: -1, has: [false, false] };
+  private hasDefensePoint(tm: Team): boolean {
+    if (this.chokeCache.ver !== this.terrainVersion) {
+      const chokes = findChokes(this.terrain.blobs);
+      this.chokeCache = { ver: this.terrainVersion, has: [pickDefensePoint(chokes, 0) !== null, pickDefensePoint(chokes, 1) !== null] };
+    }
+    return this.chokeCache.has[tm];
+  }
   /** Số đồng đội mỗi cánh trên/dưới của đội, chỉ có khi kế hoạch đội là 'pincer' (tính lại đầu mỗi `step()`, xem tactics.ts `pincerWings`); null = bọc sườn theo luật chẵn/lẻ id cũ. */
   private pincerWingCounts: [WingCount | null, WingCount | null] = [null, null];
   /** Mốc hết khóa sau khi kết thúc kế hoạch 'ambush' (chặn hai đội mai phục lặp lại vô hạn). Reset ở `start()`. */
@@ -878,7 +888,7 @@ export class Sim implements SkillHost {
         clearAmbushPins(tm, this.units);
       }
       const prevKind = this.teamPlans[tm].kind;
-      this.teamPlans[tm] = selectTeamPlan(tm, this.units, this.teamPlans[tm], nowSec, checkBush ? this.bushes : [], this.ambushLockoutUntil[tm]); // kế hoạch đội (BLITZKRIEG, AMBUSH hoặc PINCER, chỉ một)
+      this.teamPlans[tm] = selectTeamPlan(tm, this.units, this.teamPlans[tm], nowSec, checkBush ? this.bushes : [], this.ambushLockoutUntil[tm], !this.rallyActive[tm] && this.hasDefensePoint(tm)); // kế hoạch đội (BLITZKRIEG, AMBUSH hoặc PINCER, chỉ một)
       if (this.teamPlans[tm].kind === 'ambush') {
         assignAmbushBushes(tm, this.units, this.bushes);
       } else if (prevKind === 'ambush') {
