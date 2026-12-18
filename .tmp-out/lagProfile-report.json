@@ -1,14 +1,22 @@
 {
-  "generatedAt": "2026-12-04T15:14:19.694Z",
+  "generatedAt": "2026-12-18T04:12:31.446Z",
   "opts": {
     "sizes": [
-      100
+      24
     ],
     "comps": [
-      "mixed"
+      "mixed",
+      "lugia",
+      "hooh",
+      "charizard",
+      "rayquaza",
+      "regigigas",
+      "dio",
+      "black_kyurem",
+      "cresselia"
     ],
-    "seeds": 2,
-    "maxSec": 25,
+    "seeds": 5,
+    "maxSec": 60,
     "events": true,
     "near": true,
     "warn": 4,
@@ -20,47 +28,704 @@
   },
   "scenarios": [
     {
-      "label": "100v100 mixed",
-      "size": 100,
+      "label": "24v24 mixed",
+      "size": 24,
       "comp": "mixed",
-      "battles": 2,
-      "ticks": 1500,
-      "mean": 4.4326101999999965,
-      "p50": 4.0383999999999105,
-      "p95": 6.853900000000067,
-      "p99": 9.051899999999932,
-      "max": 32.17920000000004,
-      "overWarn": 51.666666666666664,
-      "overBad": 0.6,
-      "avgSec": 25,
-      "peakEvents": 193,
-      "peakAlive": 200,
+      "battles": 5,
+      "ticks": 7216,
+      "mean": 0.31472221452328286,
+      "p50": 0.27899999999999636,
+      "p95": 0.6627000000000862,
+      "p99": 0.9415000000001328,
+      "max": 3.1959999999999127,
+      "overWarn": 0,
+      "overBad": 0,
+      "avgSec": 48.10666666666667,
+      "peakEvents": 78,
+      "peakAlive": 48,
+      "team0Wins": 1,
+      "team1Wins": 4,
+      "draws": 0,
+      "avgSurvivors": 17,
+      "battleResults": [
+        {
+          "seed": 7919,
+          "winner": 0,
+          "durationSec": 39.87,
+          "ticks": 1196,
+          "team0Alive": 15,
+          "team1Alive": 0,
+          "team0HpPct": 78.2,
+          "team1HpPct": 0,
+          "peakEvents": 68
+        },
+        {
+          "seed": 15838,
+          "winner": 1,
+          "durationSec": 56.43,
+          "ticks": 1693,
+          "team0Alive": 0,
+          "team1Alive": 16,
+          "team0HpPct": 0,
+          "team1HpPct": 80,
+          "peakEvents": 77
+        },
+        {
+          "seed": 23757,
+          "winner": 1,
+          "durationSec": 45,
+          "ticks": 1350,
+          "team0Alive": 0,
+          "team1Alive": 19,
+          "team0HpPct": 0,
+          "team1HpPct": 64.4,
+          "peakEvents": 70
+        },
+        {
+          "seed": 31676,
+          "winner": 1,
+          "durationSec": 59.07,
+          "ticks": 1772,
+          "team0Alive": 0,
+          "team1Alive": 16,
+          "team0HpPct": 0,
+          "team1HpPct": 76.1,
+          "peakEvents": 78
+        },
+        {
+          "seed": 39595,
+          "winner": 1,
+          "durationSec": 40.17,
+          "ticks": 1205,
+          "team0Alive": 0,
+          "team1Alive": 19,
+          "team0HpPct": 0,
+          "team1HpPct": 75.9,
+          "peakEvents": 73
+        }
+      ]
+    },
+    {
+      "label": "24v24 lugia",
+      "size": 24,
+      "comp": "lugia",
+      "battles": 5,
+      "ticks": 8251,
+      "mean": 0.22165056356805152,
+      "p50": 0.21849999999994907,
+      "p95": 0.4113999999999578,
+      "p99": 0.5925999999999476,
+      "max": 4.067399999999907,
+      "overWarn": 0.012119743061447098,
+      "overBad": 0,
+      "avgSec": 55.006666666666675,
+      "peakEvents": 49,
+      "peakAlive": 48,
+      "team0Wins": 3,
+      "team1Wins": 2,
+      "draws": 0,
+      "avgSurvivors": 19.4,
+      "battleResults": [
+        {
+          "seed": 7919,
+          "winner": 1,
+          "durationSec": 58.77,
+          "ticks": 1763,
+          "team0Alive": 0,
+          "team1Alive": 20,
+          "team0HpPct": 0,
+          "team1HpPct": 64.8,
+          "peakEvents": 49
+        },
+        {
+          "seed": 15838,
+          "winner": 0,
+          "durationSec": 59.23,
+          "ticks": 1777,
+          "team0Alive": 18,
+          "team1Alive": 0,
+          "team0HpPct": 81.2,
+          "team1HpPct": 0,
+          "peakEvents": 37
+        },
+        {
+          "seed": 23757,
+          "winner": 1,
+          "durationSec": 51.47,
+          "ticks": 1544,
+          "team0Alive": 0,
+          "team1Alive": 21,
+          "team0HpPct": 0,
+          "team1HpPct": 74.3,
+          "peakEvents": 42
+        },
+        {
+          "seed": 31676,
+          "winner": 0,
+          "durationSec": 54.33,
+          "ticks": 1630,
+          "team0Alive": 18,
+          "team1Alive": 0,
+          "team0HpPct": 71.4,
+          "team1HpPct": 0,
+          "peakEvents": 44
+        },
+        {
+          "seed": 39595,
+          "winner": 0,
+          "durationSec": 51.23,
+          "ticks": 1537,
+          "team0Alive": 20,
+          "team1Alive": 0,
+          "team0HpPct": 80.4,
+          "team1HpPct": 0,
+          "peakEvents": 34
+        }
+      ]
+    },
+    {
+      "label": "24v24 hooh",
+      "size": 24,
+      "comp": "hooh",
+      "battles": 5,
+      "ticks": 8660,
+      "mean": 0.34907930715935215,
+      "p50": 0.34729999999944994,
+      "p95": 0.6297000000004118,
+      "p99": 0.803899999999885,
+      "max": 2.300299999999879,
+      "overWarn": 0,
+      "overBad": 0,
+      "avgSec": 57.73333333333333,
+      "peakEvents": 39,
+      "peakAlive": 48,
       "team0Wins": 0,
-      "team1Wins": 0,
-      "draws": 2,
-      "avgSurvivors": 133,
+      "team1Wins": 1,
+      "draws": 4,
+      "avgSurvivors": 14.8,
       "battleResults": [
         {
           "seed": 7919,
           "winner": null,
-          "durationSec": 25,
-          "ticks": 750,
-          "team0Alive": 83,
-          "team1Alive": 50,
-          "team0HpPct": 71.2,
-          "team1HpPct": 65.4,
-          "peakEvents": 164
+          "durationSec": 60,
+          "ticks": 1800,
+          "team0Alive": 2,
+          "team1Alive": 11,
+          "team0HpPct": 42.1,
+          "team1HpPct": 89,
+          "peakEvents": 33
         },
         {
           "seed": 15838,
           "winner": null,
-          "durationSec": 25,
-          "ticks": 750,
-          "team0Alive": 89,
-          "team1Alive": 44,
-          "team0HpPct": 76.1,
-          "team1HpPct": 61.3,
-          "peakEvents": 193
+          "durationSec": 60,
+          "ticks": 1800,
+          "team0Alive": 11,
+          "team1Alive": 5,
+          "team0HpPct": 56.7,
+          "team1HpPct": 15,
+          "peakEvents": 39
+        },
+        {
+          "seed": 23757,
+          "winner": null,
+          "durationSec": 60,
+          "ticks": 1800,
+          "team0Alive": 9,
+          "team1Alive": 5,
+          "team0HpPct": 67.9,
+          "team1HpPct": 43,
+          "peakEvents": 34
+        },
+        {
+          "seed": 31676,
+          "winner": 1,
+          "durationSec": 48.67,
+          "ticks": 1460,
+          "team0Alive": 0,
+          "team1Alive": 18,
+          "team0HpPct": 0,
+          "team1HpPct": 68.9,
+          "peakEvents": 36
+        },
+        {
+          "seed": 39595,
+          "winner": null,
+          "durationSec": 60,
+          "ticks": 1800,
+          "team0Alive": 10,
+          "team1Alive": 3,
+          "team0HpPct": 60.9,
+          "team1HpPct": 25.5,
+          "peakEvents": 33
+        }
+      ]
+    },
+    {
+      "label": "24v24 charizard",
+      "size": 24,
+      "comp": "charizard",
+      "battles": 5,
+      "ticks": 4123,
+      "mean": 0.2925092650982345,
+      "p50": 0.3088999999999942,
+      "p95": 0.5282999999999447,
+      "p99": 0.6715000000003783,
+      "max": 1.4495000000006257,
+      "overWarn": 0,
+      "overBad": 0,
+      "avgSec": 27.486666666666668,
+      "peakEvents": 36,
+      "peakAlive": 48,
+      "team0Wins": 2,
+      "team1Wins": 3,
+      "draws": 0,
+      "avgSurvivors": 15.4,
+      "battleResults": [
+        {
+          "seed": 7919,
+          "winner": 0,
+          "durationSec": 29.4,
+          "ticks": 882,
+          "team0Alive": 13,
+          "team1Alive": 0,
+          "team0HpPct": 62.5,
+          "team1HpPct": 0,
+          "peakEvents": 32
+        },
+        {
+          "seed": 15838,
+          "winner": 1,
+          "durationSec": 25.7,
+          "ticks": 771,
+          "team0Alive": 0,
+          "team1Alive": 17,
+          "team0HpPct": 0,
+          "team1HpPct": 75.8,
+          "peakEvents": 34
+        },
+        {
+          "seed": 23757,
+          "winner": 1,
+          "durationSec": 26.57,
+          "ticks": 797,
+          "team0Alive": 0,
+          "team1Alive": 19,
+          "team0HpPct": 0,
+          "team1HpPct": 68.2,
+          "peakEvents": 36
+        },
+        {
+          "seed": 31676,
+          "winner": 1,
+          "durationSec": 27.23,
+          "ticks": 817,
+          "team0Alive": 0,
+          "team1Alive": 16,
+          "team0HpPct": 0,
+          "team1HpPct": 82.5,
+          "peakEvents": 34
+        },
+        {
+          "seed": 39595,
+          "winner": 0,
+          "durationSec": 28.53,
+          "ticks": 856,
+          "team0Alive": 12,
+          "team1Alive": 0,
+          "team0HpPct": 90,
+          "team1HpPct": 0,
+          "peakEvents": 33
+        }
+      ]
+    },
+    {
+      "label": "24v24 rayquaza",
+      "size": 24,
+      "comp": "rayquaza",
+      "battles": 5,
+      "ticks": 3960,
+      "mean": 0.26681856060605846,
+      "p50": 0.25060000000121363,
+      "p95": 0.547099999999773,
+      "p99": 0.718300000000454,
+      "max": 2.71179999999913,
+      "overWarn": 0,
+      "overBad": 0,
+      "avgSec": 26.4,
+      "peakEvents": 44,
+      "peakAlive": 48,
+      "team0Wins": 4,
+      "team1Wins": 1,
+      "draws": 0,
+      "avgSurvivors": 12.4,
+      "battleResults": [
+        {
+          "seed": 7919,
+          "winner": 0,
+          "durationSec": 24.93,
+          "ticks": 748,
+          "team0Alive": 10,
+          "team1Alive": 0,
+          "team0HpPct": 84.6,
+          "team1HpPct": 0,
+          "peakEvents": 42
+        },
+        {
+          "seed": 15838,
+          "winner": 0,
+          "durationSec": 28.1,
+          "ticks": 843,
+          "team0Alive": 7,
+          "team1Alive": 0,
+          "team0HpPct": 87.9,
+          "team1HpPct": 0,
+          "peakEvents": 44
+        },
+        {
+          "seed": 23757,
+          "winner": 1,
+          "durationSec": 28.37,
+          "ticks": 851,
+          "team0Alive": 0,
+          "team1Alive": 13,
+          "team0HpPct": 0,
+          "team1HpPct": 90.3,
+          "peakEvents": 32
+        },
+        {
+          "seed": 31676,
+          "winner": 0,
+          "durationSec": 27.83,
+          "ticks": 835,
+          "team0Alive": 15,
+          "team1Alive": 0,
+          "team0HpPct": 75.2,
+          "team1HpPct": 0,
+          "peakEvents": 38
+        },
+        {
+          "seed": 39595,
+          "winner": 0,
+          "durationSec": 22.77,
+          "ticks": 683,
+          "team0Alive": 17,
+          "team1Alive": 0,
+          "team0HpPct": 70.5,
+          "team1HpPct": 0,
+          "peakEvents": 41
+        }
+      ]
+    },
+    {
+      "label": "24v24 regigigas",
+      "size": 24,
+      "comp": "regigigas",
+      "battles": 5,
+      "ticks": 9000,
+      "mean": 0.15524138888888855,
+      "p50": 0.14129999999931897,
+      "p95": 0.2513999999991938,
+      "p99": 0.44580000000132713,
+      "max": 5.658199999999852,
+      "overWarn": 0.011111111111111112,
+      "overBad": 0,
+      "avgSec": 60,
+      "peakEvents": 35,
+      "peakAlive": 48,
+      "team0Wins": 0,
+      "team1Wins": 0,
+      "draws": 5,
+      "avgSurvivors": 35,
+      "battleResults": [
+        {
+          "seed": 7919,
+          "winner": null,
+          "durationSec": 60,
+          "ticks": 1800,
+          "team0Alive": 18,
+          "team1Alive": 15,
+          "team0HpPct": 52.9,
+          "team1HpPct": 40.6,
+          "peakEvents": 35
+        },
+        {
+          "seed": 15838,
+          "winner": null,
+          "durationSec": 60,
+          "ticks": 1800,
+          "team0Alive": 22,
+          "team1Alive": 15,
+          "team0HpPct": 51,
+          "team1HpPct": 39.9,
+          "peakEvents": 31
+        },
+        {
+          "seed": 23757,
+          "winner": null,
+          "durationSec": 60,
+          "ticks": 1800,
+          "team0Alive": 20,
+          "team1Alive": 14,
+          "team0HpPct": 46,
+          "team1HpPct": 47.8,
+          "peakEvents": 35
+        },
+        {
+          "seed": 31676,
+          "winner": null,
+          "durationSec": 60,
+          "ticks": 1800,
+          "team0Alive": 19,
+          "team1Alive": 16,
+          "team0HpPct": 44.2,
+          "team1HpPct": 49.2,
+          "peakEvents": 30
+        },
+        {
+          "seed": 39595,
+          "winner": null,
+          "durationSec": 60,
+          "ticks": 1800,
+          "team0Alive": 19,
+          "team1Alive": 17,
+          "team0HpPct": 49.3,
+          "team1HpPct": 43.2,
+          "peakEvents": 32
+        }
+      ]
+    },
+    {
+      "label": "24v24 dio",
+      "size": 24,
+      "comp": "dio",
+      "battles": 5,
+      "ticks": 3079,
+      "mean": 0.16997128937968045,
+      "p50": 0.14550000000053842,
+      "p95": 0.301499999999578,
+      "p99": 0.5089000000007218,
+      "max": 1.6458000000002357,
+      "overWarn": 0,
+      "overBad": 0,
+      "avgSec": 20.526666666666667,
+      "peakEvents": 472,
+      "peakAlive": 48,
+      "team0Wins": 3,
+      "team1Wins": 2,
+      "draws": 0,
+      "avgSurvivors": 23.8,
+      "battleResults": [
+        {
+          "seed": 7919,
+          "winner": 0,
+          "durationSec": 17.33,
+          "ticks": 520,
+          "team0Alive": 24,
+          "team1Alive": 0,
+          "team0HpPct": 97.4,
+          "team1HpPct": 0,
+          "peakEvents": 328
+        },
+        {
+          "seed": 15838,
+          "winner": 1,
+          "durationSec": 22.23,
+          "ticks": 667,
+          "team0Alive": 0,
+          "team1Alive": 24,
+          "team0HpPct": 0,
+          "team1HpPct": 92.9,
+          "peakEvents": 328
+        },
+        {
+          "seed": 23757,
+          "winner": 0,
+          "durationSec": 21.87,
+          "ticks": 656,
+          "team0Alive": 24,
+          "team1Alive": 0,
+          "team0HpPct": 97.5,
+          "team1HpPct": 0,
+          "peakEvents": 384
+        },
+        {
+          "seed": 31676,
+          "winner": 1,
+          "durationSec": 22,
+          "ticks": 660,
+          "team0Alive": 0,
+          "team1Alive": 23,
+          "team0HpPct": 0,
+          "team1HpPct": 96.8,
+          "peakEvents": 438
+        },
+        {
+          "seed": 39595,
+          "winner": 0,
+          "durationSec": 19.2,
+          "ticks": 576,
+          "team0Alive": 24,
+          "team1Alive": 0,
+          "team0HpPct": 95,
+          "team1HpPct": 0,
+          "peakEvents": 472
+        }
+      ]
+    },
+    {
+      "label": "24v24 black_kyurem",
+      "size": 24,
+      "comp": "black_kyurem",
+      "battles": 5,
+      "ticks": 3299,
+      "mean": 0.22797578053955408,
+      "p50": 0.22290000000066357,
+      "p95": 0.40099999999983993,
+      "p99": 0.5702000000001135,
+      "max": 1.280399999999645,
+      "overWarn": 0,
+      "overBad": 0,
+      "avgSec": 21.993333333333332,
+      "peakEvents": 79,
+      "peakAlive": 48,
+      "team0Wins": 2,
+      "team1Wins": 3,
+      "draws": 0,
+      "avgSurvivors": 17.8,
+      "battleResults": [
+        {
+          "seed": 7919,
+          "winner": 1,
+          "durationSec": 18.53,
+          "ticks": 556,
+          "team0Alive": 0,
+          "team1Alive": 21,
+          "team0HpPct": 0,
+          "team1HpPct": 58.9,
+          "peakEvents": 59
+        },
+        {
+          "seed": 15838,
+          "winner": 0,
+          "durationSec": 20.97,
+          "ticks": 629,
+          "team0Alive": 18,
+          "team1Alive": 0,
+          "team0HpPct": 67.4,
+          "team1HpPct": 0,
+          "peakEvents": 74
+        },
+        {
+          "seed": 23757,
+          "winner": 1,
+          "durationSec": 22.27,
+          "ticks": 668,
+          "team0Alive": 0,
+          "team1Alive": 15,
+          "team0HpPct": 0,
+          "team1HpPct": 84.1,
+          "peakEvents": 74
+        },
+        {
+          "seed": 31676,
+          "winner": 1,
+          "durationSec": 24.43,
+          "ticks": 733,
+          "team0Alive": 0,
+          "team1Alive": 16,
+          "team0HpPct": 0,
+          "team1HpPct": 59.4,
+          "peakEvents": 79
+        },
+        {
+          "seed": 39595,
+          "winner": 0,
+          "durationSec": 23.77,
+          "ticks": 713,
+          "team0Alive": 19,
+          "team1Alive": 0,
+          "team0HpPct": 46.2,
+          "team1HpPct": 0,
+          "peakEvents": 67
+        }
+      ]
+    },
+    {
+      "label": "24v24 cresselia",
+      "size": 24,
+      "comp": "cresselia",
+      "battles": 5,
+      "ticks": 9000,
+      "mean": 0.5174767777777722,
+      "p50": 0.5114999999987049,
+      "p95": 0.7219999999997526,
+      "p99": 0.8989000000001397,
+      "max": 2.095000000001164,
+      "overWarn": 0,
+      "overBad": 0,
+      "avgSec": 60,
+      "peakEvents": 36,
+      "peakAlive": 48,
+      "team0Wins": 0,
+      "team1Wins": 0,
+      "draws": 5,
+      "avgSurvivors": 47.8,
+      "battleResults": [
+        {
+          "seed": 7919,
+          "winner": null,
+          "durationSec": 60,
+          "ticks": 1800,
+          "team0Alive": 24,
+          "team1Alive": 24,
+          "team0HpPct": 94.8,
+          "team1HpPct": 94.2,
+          "peakEvents": 34
+        },
+        {
+          "seed": 15838,
+          "winner": null,
+          "durationSec": 60,
+          "ticks": 1800,
+          "team0Alive": 24,
+          "team1Alive": 24,
+          "team0HpPct": 95,
+          "team1HpPct": 93.6,
+          "peakEvents": 33
+        },
+        {
+          "seed": 23757,
+          "winner": null,
+          "durationSec": 60,
+          "ticks": 1800,
+          "team0Alive": 23,
+          "team1Alive": 24,
+          "team0HpPct": 96.4,
+          "team1HpPct": 95.5,
+          "peakEvents": 36
+        },
+        {
+          "seed": 31676,
+          "winner": null,
+          "durationSec": 60,
+          "ticks": 1800,
+          "team0Alive": 24,
+          "team1Alive": 24,
+          "team0HpPct": 96,
+          "team1HpPct": 96.1,
+          "peakEvents": 34
+        },
+        {
+          "seed": 39595,
+          "winner": null,
+          "durationSec": 60,
+          "ticks": 1800,
+          "team0Alive": 24,
+          "team1Alive": 24,
+          "team0HpPct": 95.8,
+          "team1HpPct": 94.4,
+          "peakEvents": 35
         }
       ]
     }
@@ -68,371 +733,401 @@
   "attribution": [
     {
       "skillId": "kyurem_basic_aoe",
-      "n": 298,
-      "sum": 1374.9931999999994,
-      "max": 11.178899999999885
+      "n": 1786,
+      "sum": 532.4530999999915,
+      "max": 2.4564000000000306
     },
     {
       "skillId": "dodge",
-      "n": 311,
-      "sum": 1449.2096999999926,
-      "max": 12.52180000000044
-    },
-    {
-      "skillId": "muda_barrage",
-      "n": 341,
-      "sum": 1531.8657000000005,
-      "max": 11.178899999999885
+      "n": 7242,
+      "sum": 2547.070900000039,
+      "max": 2.0004000000000133
     },
     {
       "skillId": "dash",
-      "n": 289,
-      "sum": 1328.3557000000042,
-      "max": 9.972399999999652
-    },
-    {
-      "skillId": "mega_charging",
-      "n": 62,
-      "sum": 295.80539999999974,
-      "max": 9.458699999999908
+      "n": 3016,
+      "sum": 1019.273499999993,
+      "max": 2.0004000000000133
     },
     {
       "skillId": "whirlwind",
-      "n": 54,
-      "sum": 245.73900000000128,
-      "max": 7.358600000000479
+      "n": 881,
+      "sum": 327.9883000000045,
+      "max": 1.2269999999999754
     },
     {
-      "skillId": "earthquake",
-      "n": 48,
-      "sum": 227.31889999999999,
-      "max": 7.38130000000001
-    },
-    {
-      "skillId": "dragon_claw",
-      "n": 52,
-      "sum": 240.42890000000443,
-      "max": 7.292699999999968
-    },
-    {
-      "skillId": "ice_beam",
-      "n": 65,
-      "sum": 310.2650999999986,
-      "max": 12.52180000000044
-    },
-    {
-      "skillId": "sacred_fire",
-      "n": 20,
-      "sum": 86.00989999999967,
-      "max": 5.724799999999959
-    },
-    {
-      "skillId": "mega_evolution",
-      "n": 57,
-      "sum": 276.58670000000075,
-      "max": 12.52180000000044
-    },
-    {
-      "skillId": "time_stop",
-      "n": 30,
-      "sum": 130.8335000000004,
-      "max": 6.6246000000001
-    },
-    {
-      "skillId": "brave_bird",
-      "n": 37,
-      "sum": 174.55010000000243,
-      "max": 12.52180000000044
-    },
-    {
-      "skillId": "aeroblast",
-      "n": 44,
-      "sum": 194.49369999999885,
-      "max": 6.6246000000001
-    },
-    {
-      "skillId": "dragon_dance",
-      "n": 37,
-      "sum": 157.38859999999931,
-      "max": 7.1513999999997395
-    },
-    {
-      "skillId": "protect",
-      "n": 5,
-      "sum": 21.515300000000252,
-      "max": 6.100599999999758
-    },
-    {
-      "skillId": "resurrect",
-      "n": 11,
-      "sum": 49.68180000000166,
-      "max": 6.853900000000067
-    },
-    {
-      "skillId": "recover",
-      "n": 12,
-      "sum": 56.44239999999991,
-      "max": 6.601200000000063
-    },
-    {
-      "skillId": "road_roller",
-      "n": 19,
-      "sum": 84.60279999999989,
-      "max": 8.918800000000374
+      "skillId": "safeguard",
+      "n": 1078,
+      "sum": 594.8734000000046,
+      "max": 1.536799999999971
     },
     {
       "skillId": "freeze_shock",
-      "n": 16,
-      "sum": 70.05039999999917,
-      "max": 6.41840000000002
+      "n": 291,
+      "sum": 91.43399999999178,
+      "max": 0.8264000000001488
     },
     {
-      "skillId": "muda_hit",
-      "n": 2,
-      "sum": 8.097700000000259,
-      "max": 4.195300000000316
+      "skillId": "muda_barrage",
+      "n": 1634,
+      "sum": 398.5699000000355,
+      "max": 1.6458000000002357
+    },
+    {
+      "skillId": "earthquake",
+      "n": 373,
+      "sum": 136.80030000002097,
+      "max": 0.9483999999999924
+    },
+    {
+      "skillId": "mega_charging",
+      "n": 504,
+      "sum": 227.10860000000315,
+      "max": 1.3872000000001208
+    },
+    {
+      "skillId": "ice_beam",
+      "n": 180,
+      "sum": 52.19679999998891,
+      "max": 1.280399999999645
+    },
+    {
+      "skillId": "dragon_claw",
+      "n": 472,
+      "sum": 195.55839999999415,
+      "max": 1.310799999999972
+    },
+    {
+      "skillId": "sacred_fire",
+      "n": 375,
+      "sum": 139.1650000000031,
+      "max": 0.8349999999991269
+    },
+    {
+      "skillId": "moonlight",
+      "n": 298,
+      "sum": 161.1214999999881,
+      "max": 1.310799999999972
+    },
+    {
+      "skillId": "mega_evolution",
+      "n": 503,
+      "sum": 225.76249999999436,
+      "max": 1.1702999999999975
+    },
+    {
+      "skillId": "aeroblast",
+      "n": 778,
+      "sum": 203.78850000000136,
+      "max": 1.2768000000000939
+    },
+    {
+      "skillId": "dragon_dance",
+      "n": 545,
+      "sum": 197.99129999998416,
+      "max": 1.4495000000006257
+    },
+    {
+      "skillId": "time_stop",
+      "n": 159,
+      "sum": 39.29049999999279,
+      "max": 1.0749000000000706
     },
     {
       "skillId": "rock_slide",
-      "n": 15,
-      "sum": 81.85469999999805,
-      "max": 8.918800000000374
+      "n": 1150,
+      "sum": 240.74639999998482,
+      "max": 1.404900000001362
     },
     {
-      "skillId": "wryyy_impact",
-      "n": 8,
-      "sum": 37.59880000000112,
-      "max": 6.898999999999887
+      "skillId": "psychic",
+      "n": 1637,
+      "sum": 967.9530000000261,
+      "max": 1.5749999999989086
+    },
+    {
+      "skillId": "brave_bird",
+      "n": 594,
+      "sum": 241.34029999999422,
+      "max": 1.1221000000000458
+    },
+    {
+      "skillId": "recover",
+      "n": 1580,
+      "sum": 431.7622000000061,
+      "max": 1.278099999999995
+    },
+    {
+      "skillId": "fusion_bolt",
+      "n": 125,
+      "sum": 36.47740000000016,
+      "max": 1.0095000000000027
+    },
+    {
+      "skillId": "protect",
+      "n": 923,
+      "sum": 158.86609999996494,
+      "max": 1.072499999999991
     },
     {
       "skillId": "dragon_ascent",
-      "n": 5,
-      "sum": 22.292999999999665,
-      "max": 6.028800000000047
+      "n": 142,
+      "sum": 42.0261999999841,
+      "max": 0.7314000000005763
+    },
+    {
+      "skillId": "road_roller",
+      "n": 108,
+      "sum": 23.197500000001014,
+      "max": 0.7644000000000233
+    },
+    {
+      "skillId": "flare_blitz",
+      "n": 103,
+      "sum": 30.08789999999692,
+      "max": 0.7120999999997366
+    },
+    {
+      "skillId": "wryyy_impact",
+      "n": 64,
+      "sum": 10.913100000010559,
+      "max": 0.7682999999999538
     },
     {
       "skillId": "teleport",
-      "n": 1,
-      "sum": 8.918800000000374,
-      "max": 8.918800000000374
+      "n": 9,
+      "sum": 2.7033999999993057,
+      "max": 0.7860999999999194
     },
     {
       "skillId": "meteor_impact",
-      "n": 2,
-      "sum": 11.531000000000404,
-      "max": 6.092399999999998
+      "n": 52,
+      "sum": 12.664200000000847,
+      "max": 1.797900000000027
+    },
+    {
+      "skillId": "resurrect",
+      "n": 200,
+      "sum": 76.99120000000437,
+      "max": 1.1341999999995096
+    },
+    {
+      "skillId": "muda_hit",
+      "n": 12,
+      "sum": 2.3473000000028605,
+      "max": 0.5172000000000025
     }
   ],
   "baseline": {
-    "n": 528,
-    "sum": 2295.7451999999953,
-    "max": 32.17920000000004
+    "n": 36315,
+    "sum": 9832.303899999964,
+    "max": 5.658199999999852
   },
   "probe": {
-    "worst": "100v100 mixed",
-    "totalStep": 6987.77520000003,
-    "ticks": 1500,
-    "overheadNs": 107.68366666666832,
+    "worst": "24v24 mixed",
+    "totalStep": 2414.372499999845,
+    "ticks": 7216,
+    "overheadNs": 93.22866666666717,
     "top": [
       {
-        "name": "assassin.assassinApproachDir",
-        "calls": 58921,
-        "self": 1383.1310706762936,
-        "incl": 1389.4758999999603,
-        "maxSelf": 0.8784999999998035,
-        "maxTick": 3.05199999999968
-      },
-      {
         "name": "dash.updateDash",
-        "calls": 213825,
-        "self": 786.3460399750599,
-        "incl": 854.5628999999853,
-        "maxSelf": 0.6625999999996566,
-        "maxTick": 1.8531000000020867
+        "calls": 215699,
+        "self": 175.9839698280049,
+        "incl": 210.2316999989598,
+        "maxSelf": 0.5603999999984808,
+        "maxTick": 0.5967999999884341
       },
       {
         "name": "tactics.buildPeelCache",
-        "calls": 1500,
-        "self": 407.3913745000288,
-        "incl": 407.5529000000288,
-        "maxSelf": 3.6939000000002125,
-        "maxTick": 3.6939000000002125
+        "calls": 7216,
+        "self": 158.3721619413632,
+        "incl": 159.04490000002988,
+        "maxSelf": 0.6607000000003609,
+        "maxTick": 0.6607000000003609
       },
       {
         "name": "Sim.separate",
-        "calls": 1500,
-        "self": 317.55107449998803,
-        "incl": 317.712599999988,
-        "maxSelf": 0.8046000000013009,
-        "maxTick": 0.8046000000013009
+        "calls": 7216,
+        "self": 122.05966194138504,
+        "incl": 122.73240000005171,
+        "maxSelf": 0.38919999999779975,
+        "maxTick": 0.38919999999779975
+      },
+      {
+        "name": "passives.applyLunarAura",
+        "calls": 7216,
+        "self": 100.4071619414904,
+        "incl": 101.07990000015707,
+        "maxSelf": 0.6438000000016473,
+        "maxTick": 0.6438000000016473
       },
       {
         "name": "tactics.peelRetreatDir",
-        "calls": 190129,
-        "self": 297.68301214048466,
-        "incl": 318.15680000015163,
-        "maxSelf": 1.1207000000013068,
-        "maxTick": 1.2880000000113796
+        "calls": 125057,
+        "self": 90.80890263347641,
+        "incl": 102.4678000008098,
+        "maxSelf": 0.46450000000186265,
+        "maxTick": 0.48679999999149004
+      },
+      {
+        "name": "assassin.assassinApproachDir",
+        "calls": 19200,
+        "self": 80.73940959995214,
+        "incl": 82.52939999995215,
+        "maxSelf": 0.5146999999997206,
+        "maxTick": 0.5328000000008615
       },
       {
         "name": "Sim.pickTarget",
-        "calls": 211956,
-        "self": 287.6096007487998,
-        "incl": 769.4005000003408,
-        "maxSelf": 0.6467000000020562,
-        "maxTick": 10.022400000219932
-      },
-      {
-        "name": "passives.computeAuraSlow",
-        "calls": 230982,
-        "self": 230.91521130557211,
-        "incl": 255.7881999995725,
-        "maxSelf": 4.092799999999443,
-        "maxTick": 4.352099999993698
-      },
-      {
-        "name": "assassin.neighborCount",
-        "calls": 72725,
-        "self": 216.98660534163653,
-        "incl": 224.81789999997,
-        "maxSelf": 0.7013999999999214,
-        "maxTick": 8.542399999938425
-      },
-      {
-        "name": "skill:whirlwind.tryCast",
-        "calls": 21876,
-        "self": 194.64641210799238,
-        "incl": 197.49519999998483,
-        "maxSelf": 0.4113999999990483,
-        "maxTick": 0.7481000000025233
-      },
-      {
-        "name": "assassin.isolationFactor",
-        "calls": 49817,
-        "self": 141.21142277754726,
-        "incl": 146.57589999988068,
-        "maxSelf": 0.5714000000007218,
-        "maxTick": 7.314699999951699
-      },
-      {
-        "name": "tactics.retreatDir",
-        "calls": 3471,
-        "self": 71.29462999302503,
-        "incl": 71.66840000002503,
-        "maxSelf": 0.33140000000094005,
-        "maxTick": 0.3844999999982974
+        "calls": 177033,
+        "self": 77.38024945433806,
+        "incl": 147.95239999959085,
+        "maxSelf": 0.4136999999973341,
+        "maxTick": 1.3821999999927357
       },
       {
         "name": "Sim.collideObstacles",
-        "calls": 1500,
-        "self": 53.530474499963624,
-        "incl": 53.69199999996363,
-        "maxSelf": 0.37410000000090804,
-        "maxTick": 0.37410000000090804
+        "calls": 7216,
+        "self": 55.273261941245934,
+        "incl": 55.9459999999126,
+        "maxSelf": 0.39789999999993597,
+        "maxTick": 0.39789999999993597
       },
       {
-        "name": "dioMuda.updateDioMuda",
-        "calls": 238735,
-        "self": 38.58393983869216,
-        "incl": 71.62180000042099,
-        "maxSelf": 0.1989000000012311,
-        "maxTick": 0.2586999999930413
+        "name": "tactics.retreatDir",
+        "calls": 8682,
+        "self": 38.62198871571026,
+        "incl": 39.431399999710266,
+        "maxSelf": 0.13640000000305008,
+        "maxTick": 0.15550000000439468
       },
       {
-        "name": "skills.castReadySkills",
-        "calls": 221597,
-        "self": 37.40512251767896,
-        "incl": 344.02939999986575,
-        "maxSelf": 0.30789999999979045,
-        "maxTick": 0.37480000001596636
+        "name": "passives.computeAuraSlow",
+        "calls": 232646,
+        "self": 33.8601236154013,
+        "incl": 55.54940000073475,
+        "maxSelf": 0.0996000000013737,
+        "maxTick": 0.11130000000775908
       },
       {
-        "name": "tactics.allySpreadPush",
-        "calls": 22671,
-        "self": 33.507103592919236,
-        "incl": 35.948399999919275,
-        "maxSelf": 0.24580000000059954,
-        "maxTick": 0.4543000000012398
-      },
-      {
-        "name": "skill:rock_slide.tryCast",
-        "calls": 2724,
-        "self": 32.26106969189539,
-        "incl": 34.56719999990855,
-        "maxSelf": 0.4783000000006723,
-        "maxTick": 0.5997000000006665
-      },
-      {
-        "name": "Sim.updateRetreat",
-        "calls": 211956,
-        "self": 30.27160074799243,
-        "incl": 152.65800000005038,
-        "maxSelf": 0.15320000000065193,
-        "maxTick": 0.18720000001849257
-      },
-      {
-        "name": "megaEvolution.updateMegaEvolution",
-        "calls": 230982,
-        "self": 24.3440113062421,
-        "incl": 49.21700000024248,
-        "maxSelf": 0.3225000000002183,
-        "maxTick": 0.34170000000267464
-      },
-      {
-        "name": "tactics.targetClassFactor",
-        "calls": 200096,
-        "self": 22.287829034986313,
-        "incl": 247.1192000002693,
-        "maxSelf": 0.3078000000004977,
-        "maxTick": 1.8313999999154476
-      },
-      {
-        "name": "Sim.enemyCrowdPush",
-        "calls": 22671,
-        "self": 18.898503593157045,
-        "incl": 21.339800000157084,
-        "maxSelf": 0.606499999999869,
-        "maxTick": 0.6810999999979686
+        "name": "skill:whirlwind.tryCast",
+        "calls": 17627,
+        "self": 29.444958292720663,
+        "incl": 31.977400000047055,
+        "maxSelf": 0.1143000000010943,
+        "maxTick": 0.1264999999984866
       },
       {
         "name": "Sim.rebuildGrids",
-        "calls": 1500,
-        "self": 18.87487449995266,
-        "incl": 19.036399999952664,
-        "maxSelf": 0.34360000000015134,
-        "maxTick": 0.34360000000015134
+        "calls": 7216,
+        "self": 28.497061941322084,
+        "incl": 29.169799999988754,
+        "maxSelf": 0.5522000000019034,
+        "maxTick": 0.5522000000019034
       },
       {
-        "name": "tactics.pincerWings",
-        "calls": 1275,
-        "self": 14.851003325006346,
-        "incl": 14.988300000006348,
-        "maxSelf": 0.09000000000014552,
-        "maxTick": 0.10069999999905122
+        "name": "skills.castReadySkills",
+        "calls": 221352,
+        "self": 24.650148176485718,
+        "incl": 111.01410000080068,
+        "maxSelf": 0.19039999999949941,
+        "maxTick": 0.2527000000081898
+      },
+      {
+        "name": "Sim.updateRetreat",
+        "calls": 165293,
+        "self": 16.786854000956627,
+        "incl": 88.72120000010545,
+        "maxSelf": 0.1224000000001979,
+        "maxTick": 0.12930000000051223
+      },
+      {
+        "name": "Sim.enemyCrowdPush",
+        "calls": 53964,
+        "self": 14.178608232078325,
+        "incl": 19.209600000078353,
+        "maxSelf": 0.11130000000048312,
+        "maxTick": 0.11489999999685097
       },
       {
         "name": "basicAttack.performBasicAttack",
-        "calls": 1964,
-        "self": 14.531009278609655,
-        "incl": 22.53509999997823,
-        "maxSelf": 0.2271999999993568,
-        "maxTick": 0.22890000000188593
+        "calls": 4347,
+        "self": 12.927634985797516,
+        "incl": 21.555899999973917,
+        "maxSelf": 0.10780000000158907,
+        "maxTick": 0.11480000000665314
       },
       {
-        "name": "skill:dragon_claw.tryCast",
-        "calls": 908,
-        "self": 13.431923230592135,
-        "incl": 15.96589999995831,
-        "maxSelf": 0.16779999999926076,
-        "maxTick": 0.16779999999926076
+        "name": "tactics.allySpreadPush",
+        "calls": 53964,
+        "self": 11.423708231740086,
+        "incl": 16.454699999740114,
+        "maxSelf": 0.1088000000017928,
+        "maxTick": 0.12800000000061118
       },
       {
-        "name": "tactics.peelTargetCached",
-        "calls": 211956,
-        "self": 12.688400747651336,
-        "incl": 35.512599999651684,
-        "maxSelf": 0.33289999999942665,
-        "maxTick": 0.35139999999591964
+        "name": "assassin.neighborCount",
+        "calls": 9653,
+        "self": 11.212563680826005,
+        "incl": 12.112500000159343,
+        "maxSelf": 0.08260000000154832,
+        "maxTick": 0.11909999999625143
+      },
+      {
+        "name": "Sim.nearestEnemy",
+        "calls": 2429,
+        "self": 10.473347568617875,
+        "incl": 10.69979999995121,
+        "maxSelf": 0.11019999999916763,
+        "maxTick": 0.39989999999670545
+      },
+      {
+        "name": "assassin.isolationFactor",
+        "calls": 7862,
+        "self": 9.418836222655388,
+        "incl": 10.151799999988725,
+        "maxSelf": 0.19110000000000582,
+        "maxTick": 0.21740000000500004
+      },
+      {
+        "name": "tactics.pincerWings",
+        "calls": 3000,
+        "self": 7.796113999875015,
+        "incl": 8.075799999875017,
+        "maxSelf": 0.0801999999966938,
+        "maxTick": 0.0801999999966938
+      },
+      {
+        "name": "megaEvolution.updateMegaEvolution",
+        "calls": 232646,
+        "self": 6.9937236151331135,
+        "incl": 28.683000000466564,
+        "maxSelf": 0.2668000000012398,
+        "maxTick": 0.27330000000438304
+      },
+      {
+        "name": "dioMuda.updateDioMuda",
+        "calls": 238288,
+        "self": 5.559627477559111,
+        "incl": 31.40590000042721,
+        "maxSelf": 0.1257000000005064,
+        "maxTick": 0.13810000001467415
+      },
+      {
+        "name": "tactics.retreatChased",
+        "calls": 8554,
+        "self": 5.336121985428941,
+        "incl": 6.133600000095612,
+        "maxSelf": 0.06109999999898719,
+        "maxTick": 0.06109999999898719
+      },
+      {
+        "name": "tactics.assassinStrikeSignal",
+        "calls": 751,
+        "self": 5.228185271290766,
+        "incl": 5.298199999957433,
+        "maxSelf": 0.021199999999225838,
+        "maxTick": 0.034599999999045394
       }
     ]
   }

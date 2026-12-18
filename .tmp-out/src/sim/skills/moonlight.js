@@ -3,10 +3,13 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.moonlight = void 0;
 const skillTypes_1 = require("./skillTypes");
 const MOONLIGHT_TRIGGER_HP_FRAC = 0.85;
-const MOONLIGHT_MAX_HP_HEAL_FRAC = 0.07;
+// Lượng hồi = % máu TỐI ĐA của Cresselia (người tung), áp như nhau cho mọi đồng đội trong tầm.
+const MOONLIGHT_CASTER_MAX_HP_HEAL_FRAC = 0.1;
 /**
  * Moonlight (Cresselia): hồi máu cho bản thân và đồng đội trong bán kính `sk.range`
  * khi có ít nhất một đồng minh (hoặc bản thân) dưới 85% máu.
+ * Mỗi người được hồi `u.maxHp * MOONLIGHT_CASTER_MAX_HP_HEAL_FRAC` (theo máu của Cresselia,
+ * không theo máu người nhận); hồi không vượt quá máu tối đa của người nhận.
  */
 exports.moonlight = {
     id: 'moonlight',
@@ -21,8 +24,8 @@ exports.moonlight = {
         });
         if (!allies.some((a) => a.hp < a.maxHp * MOONLIGHT_TRIGGER_HP_FRAC))
             return false;
+        const heal = u.maxHp * MOONLIGHT_CASTER_MAX_HP_HEAL_FRAC;
         for (const a of allies) {
-            const heal = u.stats.magicAttack * sk.multiplier + a.maxHp * MOONLIGHT_MAX_HP_HEAL_FRAC;
             a.hp = Math.min(a.maxHp, a.hp + heal);
         }
         (0, skillTypes_1.spendSkillCost)(u, sk);

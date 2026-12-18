@@ -48,7 +48,7 @@ export const METEOR_SCALE_MIN_GAP = 9; // Phiên 258: cơ chế SCALE (dame cộ
 export const METEOR_GAP_SMALL_MAX = 3; // Ngoại lệ "123 với 789": bên ít quân có 1..3 quân VÀ bên đông có METEOR_GAP_BIG_MIN..METEOR_GAP_BIG_MAX quân thì vẫn cho rơi dù chênh < METEOR_GAP_MIN
 export const METEOR_GAP_BIG_MIN = 7;
 export const METEOR_GAP_BIG_MAX = 9;
-export const METEOR_GAP_EXTRA_MAX = 3; // Chênh tối đa: mỗi đợt rơi thêm tối đa bấy nhiêu viên (làm tròn theo mức chênh) cộng vào 1 viên gốc (2 viên sau METEOR_DOUBLE_AFTER_SEC)
+export const METEOR_GAP_EXTRA_MAX = 2; // Chênh tối đa: mỗi đợt rơi thêm tối đa bấy nhiêu viên (giảm từ 3 -> 2 để đồng bộ với Di sản Lv1-3)
 export const METEOR_GAP_INTERVAL_MIN_SCALE = 0.35; // Chênh tối đa: chu kỳ giữa hai đợt nhân hệ số này (nhân tiếp với meteorIntervalScale theo thời gian trận)
-export const METEOR_GAP_INTERVAL_FLOOR = 1.2; // Sàn chu kỳ (giây) sau mọi hệ số, để chênh tối đa + cuối trận không rơi liên tục không kẽ hở (mỗi viên tồn tại ~2.5s)
+export const METEOR_GAP_INTERVAL_FLOOR = 2.2; // Sàn chu kỳ (giây) sau mọi hệ số (nâng từ 1.2 -> 2.2 khi kết hợp Di sản Lv1-3)
 export const METEOR_GAP_RECHECK_SEC = 2; // Lúc bị cổng chặn: lịch đợt kế luôn dời cách >= bấy nhiêu giây (> 1.5s để `meteorSpreadFactor` không giãn đội vô ích); cổng mở lại thì đợt đầu rơi trong <= bấy nhiêu giây

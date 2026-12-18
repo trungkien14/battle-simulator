@@ -283,6 +283,14 @@ export function buildUnitLayer(sim: Sim, now: number, viewL: number, viewR: numb
       fill(cx, barY - 6, 1, 2, '#facc15');
       fill(cx + 3, barY - 6, 1, 2, '#facc15');
     }
+    const lv = u.battleLevel ?? 1;
+    if (lv >= 2) {
+      const lvColor = u.bounty ? '#fb7185' : '#38bdf8';
+      const starX = barX + barW - (lv === 3 ? 9 : 6);
+      fill(starX, barY - 4, 2, 2, lvColor);
+      fill(starX + 3, barY - 4, 2, 2, lvColor);
+      if (lv === 3) fill(starX + 6, barY - 4, 2, 2, '#facc15');
+    }
     if (revealedInBush) fill(barX + barW - 3, barY - 4, 3, 3, '#facc15');
     if (u.maxMana > 0) {
       fill(barX, barY + 3, barW, 1.5, '#00000088');

@@ -7,8 +7,8 @@
  * Muốn giữ buff hồi 2 sang hồi 3: đặt PACE_PHASE2_END_SEC = Infinity. Chỉnh cân bằng = sửa hằng số bên dưới. ENABLE_BATTLE_PACING = false: tắt hẳn.
  */
 export const ENABLE_BATTLE_PACING = true;
-export const PACE_PHASE2_START = 25;
-export const PACE_PHASE3_START = 45;
+export const PACE_PHASE2_START = 30; // đồng bộ với METEOR_START_SEC (30s)
+export const PACE_PHASE3_START = 55;
 /** Buff hồi 2 hết ở mốc này (mặc định = đầu hồi 3). */
 export const PACE_PHASE2_END_SEC = PACE_PHASE3_START;
 export const PACE_P2_SPEED_BONUS = 0.2;

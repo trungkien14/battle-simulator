@@ -51,6 +51,15 @@ import { getMeteorAvoidanceVector, tryMeteorSkillEvasion } from './meteorEvasion
 import { ENABLE_SLOW_ZONE, SLOW_ZONE_LIFE, SLOW_ZONE_MAX, SLOW_ZONE_RADIUS_FRAC, slowZoneMult } from './slowZone';
 import type { SlowZone } from './slowZone';
 import { paceAt } from './pacing';
+import {
+  avengerMoveMult,
+  levelAtkSpeedMult,
+  levelDamageMult,
+  levelRegenMult,
+  onUnitDeathEscalation,
+  resetBattleLevel,
+  tryVeteranLevelUp,
+} from './battleLevel';
 import { findChokes, pickDefensePoint } from './defense';
 
 // Giữ nguyên đường import cũ của các file khác (App, BattleCanvas, ...): các hàm hình học sân nay nằm ở arena.ts.
@@ -241,6 +250,7 @@ export class Sim implements SkillHost {
   /** Mốc hết khóa sau khi kết thúc kế hoạch 'ambush' (chặn hai đội mai phục lặp lại vô hạn). Reset ở `start()`. */
   private ambushLockoutUntil: [number, number] = [0, 0];
   private byId = new Map<number, Unit>(); // tra nhanh unit theo id (dùng giữ mục tiêu)
+  private currentActor: Unit | null = null; // quân đang hành động trong tick, để killUnit ghi nhận người kết liễu cho Chiến công/Bounty
   private roadToggle: Team = 0; // luân phiên đội khi tâm màn hình nằm trên dải đường giữa
   private rng: () => number;
   /** Luồng rng riêng cho né đòn: không ăn vào rng chính nên thứ tự số ngẫu nhiên của phần còn lại (chọn mục tiêu, đá, crit...) không đổi. */
@@ -688,6 +698,8 @@ export class Sim implements SkillHost {
     this.units = [...this.roster]; // đưa quân đã chết trong trận trở lại sân (step() đã lọc chúng khỏi units)
     for (const u of this.units) {
       revertSquadRole(u); // hoàn nguyên Đội trưởng/Phẩm chất trước khi đặt hp = maxHp (Bắt đầu lại sẽ bốc vai mới)
+      resetBattleLevel(u);
+      u.paceDmg = undefined;
       u.x = u.spawnX;
       u.y = u.spawnY;
       u.alive = true;
@@ -823,6 +835,10 @@ export class Sim implements SkillHost {
       return;
     }
     target.alive = false;
+    if (this.currentActor && this.currentActor.team !== target.team) {
+      tryVeteranLevelUp(this.currentActor, true);
+    }
+    onUnitDeathEscalation(target, this.currentActor, this.units, time);
     this.deathEvents.push({
       unitId: target.id,
       defId: target.defId,
@@ -939,8 +955,9 @@ export class Sim implements SkillHost {
     // Giãn đội hình khi thiên thạch đang cảnh báo/sắp sinh (tactics.ts): 1 = bình thường (co cụm), tối đa SPREAD_MAX; tính 1 lần/tick cho cả hai đội
     flushStats(this.units, null); // sát thương môi trường (thiên thạch...) trước các lượt: chỉ tính damageTaken
     const pace = paceAt(nowSec); // nhịp trận 3 hồi (B28 Bước 3): thuần hàm của nowSec, không rng
-    for (const pu of this.units) pu.paceDmg = pace.damage; // hồi 3: hệ số sát thương gây ra, boostOutgoing đọc
+    for (const pu of this.units) pu.paceDmg = pace.damage * levelDamageMult(pu); // hồi 3 + cấp trận (Lv1..3), boostOutgoing đọc
     let statActor: Unit | null = null; // quân đang có lượt, để ghi công thay đổi máu cho đúng người (battleStats.ts)
+    this.currentActor = null;
     const spread = meteorSpreadFactor(this.meteors, this.nextMeteorAt, nowSec);
     // Theo đội: thêm giãn khi chiêu AoE của đội kia đang có vùng danger (castEvents.danger); lấy max với giãn do thiên thạch
     const spreadByTeam = [
@@ -960,7 +977,12 @@ export class Sim implements SkillHost {
       u.isTimeFrozen = false;
       // Thống kê: dồn thay đổi máu của lượt trước cho quân trước đó, rồi chuyển lượt sang u (quân đóng băng ở trên không có lượt nên không vào đây)
       flushStats(this.units, statActor);
+      if (statActor) {
+        tryVeteranLevelUp(statActor, false);
+        statActor.paceDmg = pace.damage * levelDamageMult(statActor);
+      }
       statActor = u;
+      this.currentActor = u;
       u.timeFrozenUntil = undefined;
 
       updatePassive(u, nowSec); // passive theo thời gian (Slow Start của Regigigas)
@@ -973,16 +995,17 @@ export class Sim implements SkillHost {
           endDioMuda(this, u, nowSec);
         } else {
           // Đang đứng đấm: hồi chiêu, hồi máu, hồi mana vẫn chạy (trước đây `continue` làm Muda liên tục đóng băng mọi hồi chiêu và không bao giờ tung được chiêu)
-          u.cd = Math.max(0, u.cd - dt * pace.speed);
+          u.cd = Math.max(0, u.cd - dt * pace.speed * levelAtkSpeedMult(u));
           if (u.skillCds) {
-            for (const k in u.skillCds) u.skillCds[k] = Math.max(0, u.skillCds[k] - dt * pace.regen);
+            const regenMult = pace.regen * levelRegenMult(u);
+            for (const k in u.skillCds) u.skillCds[k] = Math.max(0, u.skillCds[k] - dt * regenMult);
           }
           if (u.stats.hpRegen > 0 && u.hp < u.maxHp) {
             u.hp = Math.min(u.maxHp, u.hp + (u.stats.hpRegen / 5) * dt);
             u.statHp = u.hp; // hồi tự nhiên không tính vào healingDone
           }
           if (u.maxMana > 0 && u.stats.manaRegen > 0 && u.mana < u.maxMana) {
-            u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt * pace.regen);
+            u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt * pace.regen * levelRegenMult(u));
           }
           // Chiêu đủ mana + hết hồi (Time Stop, Road Roller) được phép ngắt Muda; chiêu tụ lực thì kết thúc Muda để vào luồng tụ lực
           castReadySkills(this, u, nowSec);
@@ -990,7 +1013,7 @@ export class Sim implements SkillHost {
           else continue; // Đang đứng thi triển liên hoàn đấm
         }
       }
-      u.cd = Math.max(0, u.cd - dt * pace.speed);
+      u.cd = Math.max(0, u.cd - dt * pace.speed * levelAtkSpeedMult(u));
       if (u.kyuremDrRemaining !== undefined) {
         u.kyuremDrRemaining = u.kyuremDrRemaining > dt ? u.kyuremDrRemaining - dt : undefined;
       }
@@ -998,8 +1021,9 @@ export class Sim implements SkillHost {
         u.safeguardRemaining = u.safeguardRemaining > dt ? u.safeguardRemaining - dt : undefined;
       }
       if (u.skillCds) {
+        const regenMult = pace.regen * levelRegenMult(u);
         for (const k in u.skillCds) {
-          u.skillCds[k] = Math.max(0, u.skillCds[k] - dt * pace.regen);
+          u.skillCds[k] = Math.max(0, u.skillCds[k] - dt * regenMult);
         }
       }
 
@@ -1015,7 +1039,7 @@ export class Sim implements SkillHost {
         }
         u.effects = u.effects.filter((ef) => ef.duration > 0);
       }
-      speedMult *= pace.speed; // nhịp trận hồi 2 (B28 Bước 3): +20% tốc chạy, mọi nhánh dùng speedMult tự theo
+      speedMult *= pace.speed * avengerMoveMult(u, nowSec); // nhịp trận hồi 2 + báo thù khi Đội trưởng chết
       if (this.slowZones.length > 0) speedMult *= slowZoneMult(this.slowZones, u.x, u.y, nowSec); // hố thiên thạch: chạy chậm trong vùng (B27)
 
       // Hồi máu & hồi mana mỗi 5 giây
@@ -1024,7 +1048,7 @@ export class Sim implements SkillHost {
         u.statHp = u.hp; // hồi tự nhiên không tính vào healingDone
       }
       if (u.maxMana > 0 && u.stats.manaRegen > 0 && u.mana < u.maxMana) {
-        u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt * pace.regen);
+        u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt * pace.regen * levelRegenMult(u));
       }
 
       // Tiến hóa Mega (Charizard, Rayquaza): kích hoạt/bộc phát/gồng 2s, xem skills/megaEvolution.ts. Đang gồng thì không di chuyển, đánh hay tung chiêu
@@ -1378,6 +1402,8 @@ export class Sim implements SkillHost {
     }
 
     flushStats(this.units, statActor); // lượt của quân cuối
+    if (statActor) tryVeteranLevelUp(statActor, false);
+    this.currentActor = null;
     this.separate();
     this.collideObstacles(nowSec);
     this.units = this.units.filter((u) => u.alive);

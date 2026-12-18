@@ -15,12 +15,18 @@ const combat_1 = require("./combat");
 const dioMuda_1 = require("./dioMuda");
 const constants_1 = require("./constants");
 const rng_1 = require("./rng");
+const battleStats_1 = require("./battleStats");
+const squadRoles_1 = require("./squadRoles");
 const terrain_1 = require("./terrain");
 const passives_1 = require("./passives");
 const rangedOrbit_1 = require("./rangedOrbit");
 const skills_1 = require("./skills");
 const types_1 = require("./types");
 const meteorEvasion_1 = require("./meteorEvasion");
+const slowZone_1 = require("./slowZone");
+const pacing_1 = require("./pacing");
+const battleLevel_1 = require("./battleLevel");
+const defense_1 = require("./defense");
 const CELL = 32;
 /** Kích thước quân lớn nhất trong units.json (Regigigas/Dio = 30); dùng để tính bán kính quét lưới cho luật giãn đồng đội. Thêm quân to hơn thì tăng hằng này. */
 const MAX_UNIT_SIZE = 30;
@@ -49,14 +55,18 @@ const OBSTACLE_CROWD_RADIUS = 90;
 /** Va đá khi bị hất văng: sát thương = % maxHp (x0.5..1 tùy quãng đường còn lại lúc đâm) + choáng ngắn. Đá cứng mới gây va chạm. 5% -> tăng 10% = 5.5%. Chỉ áp cho bị đẩy/hất vào đá (`knockback`), đi bộ tự chạm đá (`collideObstacles`) không gây dame. */
 const OBSTACLE_CRASH_HP_FRAC = 0.05 * 1.1;
 const OBSTACLE_CRASH_STUN = 0.5;
+/** Tảng đá vỡ ở tâm hố thiên thạch (B27): sống 12.5s (giữa 10-15s yêu cầu; hằng số cố định, KHÔNG gọi rng nên chuỗi seed không đổi). Vẫn bị chặn bởi OBSTACLE_MAX qua `obstacleCount()`. */
+const METEOR_ROCK_LIFE = 12.5;
 /** Pha TẬP HỢP đầu trận (theo đội): quân đi tới bụi cỏ gần nhất cùng phía (đội không có bụi: điểm tập kết = tâm đội lúc Bắt đầu) rồi chờ; đủ RALLY_QUORUM quân vào chỗ hoặc quá RALLY_MAX_SEC thì THẢ = chốt `assassinStrike` (tái dùng luật giữ hàng, không thêm luật đi riêng). Quân có địch trong RALLY_DEFEND_DIST, đã mất máu hoặc dính choáng/làm chậm thì thôi chờ (tự vệ). ENABLE_RALLY = false: bỏ hẳn pha này. */
 const ENABLE_RALLY = true;
-const RALLY_QUORUM = 0.85;
-const RALLY_MAX_SEC = 15;
+const RALLY_QUORUM = 0.6;
+const RALLY_MAX_SEC = 8;
 const RALLY_DEFEND_DIST = 90;
 const RALLY_POINT_RADIUS = 60;
 /** Chỉ tập hợp ở TỐI ĐA bấy nhiêu bụi: các bụi cùng phía có TỔNG khoảng cách tới mọi quân của đội nhỏ nhất (chọn lúc `start()`). Tránh chia đội thành nhiều cụm cách xa. */
 const RALLY_MAX_BUSHES = 2;
+/** Địa hình biến đổi: thiên thạch chạm đất PHÁ các cụm bụi có tâm nằm trong bán kính nổ (mất chỗ ẩn nấp của Sát thủ). Bụi bị phá chỉ trong trận hiện tại; Chơi lại/Xóa quân khôi phục từ `bushesAll`. false = thiên thạch không đụng bụi. */
+const ENABLE_METEOR_DESTROY_BUSH = true;
 /**
  * Hệ số nhân chu kỳ rơi thiên thạch theo thời gian trận: 1 lúc đầu, giảm tuyến tính tới METEOR_INTERVAL_MIN_SCALE sau METEOR_RAMP_SECONDS giây, rồi giữ nguyên.
  * Thuần hàm của nowSec (không rng) nên replay vẫn tất định.
@@ -72,6 +82,30 @@ function meteorIntervalScale(nowSec) {
 function meteorDamageFrac(nowSec) {
     const t = (0, arena_1.clamp)((nowSec - constants_1.METEOR_START_SEC) / constants_1.METEOR_RAMP_SECONDS, 0, 1);
     return constants_1.METEOR_DAMAGE_FRAC + (constants_1.METEOR_DAMAGE_FRAC_MAX - constants_1.METEOR_DAMAGE_FRAC) * t;
+}
+/**
+ * Mục đích: cho biết thiên thạch có ĐƯỢC PHÉP rơi không, dựa trên số quân sống của hai đội.
+ * Cách hoạt động: chênh quân >= METEOR_GAP_MIN (6) thì cho rơi. Chênh nhỏ hơn thì chỉ cho rơi ở ngoại lệ "123 với 789":
+ * bên ít quân có 1..3 quân và bên đông có 7..9 quân (không quan trọng đội nào đông). Còn lại (vd 5v5, 10v6, 3v6) thì không rơi.
+ * Thuần hàm của hai số đếm (không rng) nên replay vẫn tất định.
+ */
+function isMeteorAllowedByArmyGap(aliveCountTeam0, aliveCountTeam1) {
+    const smallerSide = Math.min(aliveCountTeam0, aliveCountTeam1);
+    const biggerSide = Math.max(aliveCountTeam0, aliveCountTeam1);
+    if (biggerSide - smallerSide >= constants_1.METEOR_GAP_MIN)
+        return true;
+    return smallerSide >= 1 && smallerSide <= constants_1.METEOR_GAP_SMALL_MAX && biggerSide >= constants_1.METEOR_GAP_BIG_MIN && biggerSide <= constants_1.METEOR_GAP_BIG_MAX;
+}
+/**
+ * Mục đích: mức "nặng" của thiên thạch theo độ chênh quân, từ 0 (mức chênh tối thiểu) tới 1 (chênh tối đa).
+ * Cách hoạt động: chênh quân tuyệt đối <= METEOR_SCALE_MIN_GAP (9) thì 0 (không scale, rơi ở mức gốc); vượt mốc thì tuyến tính 0 tại 9 -> 1 tại METEOR_GAP_FULL (24), kẹp 0..1
+ * (liên tục tại mốc, không nhảy vọt; ca ngoại lệ 1-3 vs 7-9 chênh nhỏ nên cũng ra 0). Dùng để tăng số viên mỗi đợt (dày) và rút ngắn chu kỳ (nhanh).
+ */
+function meteorGapSeverity(aliveCountTeam0, aliveCountTeam1) {
+    const armyGap = Math.abs(aliveCountTeam0 - aliveCountTeam1);
+    if (armyGap <= constants_1.METEOR_SCALE_MIN_GAP)
+        return 0;
+    return (0, arena_1.clamp)((armyGap - constants_1.METEOR_SCALE_MIN_GAP) / (constants_1.METEOR_GAP_FULL - constants_1.METEOR_SCALE_MIN_GAP), 0, 1);
 }
 const cellX = (x) => (0, arena_1.clamp)(Math.floor(x / CELL), 0, COLS - 1);
 const cellY = (y) => (0, arena_1.clamp)(Math.floor(y / CELL), 0, ROWS - 1);
@@ -94,6 +128,13 @@ class Sim {
             }
         }
         return this.dangerScanOn;
+    }
+    hasDefensePoint(tm) {
+        if (this.chokeCache.ver !== this.terrainVersion) {
+            const chokes = (0, defense_1.findChokes)(this.terrain.blobs);
+            this.chokeCache = { ver: this.terrainVersion, has: [(0, defense_1.pickDefensePoint)(chokes, 0) !== null, (0, defense_1.pickDefensePoint)(chokes, 1) !== null] };
+        }
+        return this.chokeCache.has[tm];
     }
     /** `seed` = seed trận (rng chính, né đòn): giữ cố định để replay/test tất định. `envSeed` = seed riêng cho địa hình + bụi cỏ (mặc định = seed, nên script headless không đổi); App truyền seed ngẫu nhiên để mỗi lần mở app ra map khác. */
     constructor(seed = 1, envSeed = seed) {
@@ -118,6 +159,9 @@ class Sim {
         /** Các hình tròn địa hình dưới dạng `Obstacle` cố định (id ÂM, không hết hạn, cứng từ giây 0) để dùng lại va chạm/hất văng/né đá của đá thường; luôn nằm trong `obstacles`. Đếm đá tự sinh phải qua `obstacleCount()` (chỉ tính id > 0). */
         this.terrainObstacles = [];
         this.meteors = [];
+        /** Vùng làm chậm do hố thiên thạch (B27, slowZone.ts): tạo ở `resolveMeteorImpact`, `step()` nhân vào `speedMult`, hết hạn thì dọn; reset ở start/restartBattle/clearAll. */
+        this.slowZones = [];
+        this.nextSlowZoneId = 1;
         /** Công tắc của người chơi: false = KHÔNG sinh thêm sự kiện ngẫu nhiên của môi trường (thiên thạch + đá tự sinh). Là cài đặt, không phải trạng thái trận nên start()/restartBattle()/clearAll() KHÔNG reset. Đổi qua `setRandomEvents`. */
         this.randomEventsEnabled = true;
         this.nextObstacleAt = 2;
@@ -142,6 +186,8 @@ class Sim {
         this.rallyPoint = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
         /** Bảng hậu tuyến bị áp sát cho peel, dựng 1 lần đầu mỗi tick (tactics.ts buildPeelCache) để `pickTarget` không quét O(N^2) cho từng quân. */
         this.peelCache = [[], []];
+        /** Số đồng đội đang nhắm mỗi địch (id địch -> số quân), dựng 1 lần đầu mỗi tick từ `targetId`; `pickTarget` dùng cho `antiFocusFactor` (tactics.ts). */
+        this.focusCount = new Map();
         /** Nguồn aura làm chậm (Black Kyurem còn sống), lọc 1 lần đầu mỗi tick để `computeAuraSlow` duyệt danh sách ngắn (thường rỗng) thay vì toàn bộ quân cho từng quân. */
         this.auraSources = [];
         this.dangerNowSec = 0;
@@ -150,11 +196,14 @@ class Sim {
         this.dangerScanOn = false;
         /** Kế hoạch tấn công theo ĐỘI (bộ chọn một kế hoạch/đội, xem tactics.ts `selectTeamPlan`). Tính lại đầu `step()` mỗi PLAN_EVAL_INTERVAL, khóa PLAN_LOCK_DURATION; reset ở `start()`. */
         this.teamPlans = [tactics_1.NO_PLAN, tactics_1.NO_PLAN];
+        /** B23 [2a]: cache đội nào có điểm thủ (cổ chai, defense.ts) trong địa hình hiện tại; chỉ tính lại khi `terrainVersion` đổi (findChokes O(N^2)). */
+        this.chokeCache = { ver: -1, has: [false, false] };
         /** Số đồng đội mỗi cánh trên/dưới của đội, chỉ có khi kế hoạch đội là 'pincer' (tính lại đầu mỗi `step()`, xem tactics.ts `pincerWings`); null = bọc sườn theo luật chẵn/lẻ id cũ. */
         this.pincerWingCounts = [null, null];
         /** Mốc hết khóa sau khi kết thúc kế hoạch 'ambush' (chặn hai đội mai phục lặp lại vô hạn). Reset ở `start()`. */
         this.ambushLockoutUntil = [0, 0];
         this.byId = new Map(); // tra nhanh unit theo id (dùng giữ mục tiêu)
+        this.currentActor = null; // quân đang hành động trong tick, để killUnit ghi nhận người kết liễu cho Chiến công/Bounty
         this.roadToggle = 0; // luân phiên đội khi tâm màn hình nằm trên dải đường giữa
         this.bushGrid = { cells: [] };
         this.bushById = new Map();
@@ -162,6 +211,8 @@ class Sim {
         this.grids = [[], []];
         /** Vector dùng chung cho enemyCrowdPush (tránh cấp object mỗi tick mỗi quân). */
         this.crowdPushScratch = { x: 0, y: 0 };
+        /** Có cụm bụi nào đã bị thiên thạch phá trong trận này không (để `restoreBushes` chỉ dựng lại khi cần). `applyBushFilter` đặt lại false. */
+        this.bushesDamaged = false;
         this.rng = (0, rng_1.mulberry32)(seed);
         this.dodgeRng = (0, rng_1.mulberry32)((seed ^ 0x9e3779b9) >>> 0);
         this.bushRng = (0, rng_1.mulberry32)((envSeed ^ 0x517cc1b7) >>> 0);
@@ -195,7 +246,28 @@ class Sim {
         this.bushById.clear();
         for (const b of this.bushes)
             this.bushById.set(b.id, b);
+        this.bushesDamaged = false;
         this.bushVersion++;
+    }
+    /** Phá mọi cụm bụi có tâm nằm trong bán kính `r` quanh (x,y): bỏ khỏi `bushes`, dựng lại lưới/bảng tra, tăng `bushVersion` để render vẽ lại. Quân đang đứng trong bụi mất `bushId` ở đầu tick kế (hết ẩn). Không dùng rng; `bushesAll` giữ nguyên để khôi phục. */
+    destroyBushesIn(x, y, r) {
+        if (!ENABLE_METEOR_DESTROY_BUSH || this.bushes.length === 0)
+            return;
+        const kept = this.bushes.filter((b) => Math.hypot(b.x - x, b.y - y) > r);
+        if (kept.length === this.bushes.length)
+            return;
+        this.bushes = kept;
+        this.bushGrid = (0, bush_1.buildBushGrid)(kept);
+        this.bushById.clear();
+        for (const b of kept)
+            this.bushById.set(b.id, b);
+        this.bushVersion++;
+        this.bushesDamaged = true;
+    }
+    /** Khôi phục bụi đã bị thiên thạch phá (dựng lại từ `bushesAll` đã lọc địa hình). Gọi khi Chơi lại/Xóa quân; không làm gì nếu chưa có bụi nào bị phá. */
+    restoreBushes() {
+        if (this.bushesDamaged)
+            this.applyBushFilter();
     }
     /** Bật/tắt bụi cỏ (B20). Là cài đặt của người chơi nên không reset khi Chơi lại/Xóa quân. */
     setBushesEnabled(on) {
@@ -334,6 +406,10 @@ class Sim {
             alive: true,
             skills: def.skills ? [...def.skills] : undefined,
             skillCds: {},
+            statHp: buffed.maxHp,
+            damageDealt: 0,
+            damageTaken: 0,
+            healingDone: 0,
             effects: [],
         };
         this.units.push(u);
@@ -470,6 +546,10 @@ class Sim {
         }
         return null;
     }
+    /** Mọi quân đã đặt (kể cả quân đã chết trong trận) — CHỈ ĐỌC; bảng thống kê cuối trận cần cả quân đã bị `step()` lọc khỏi `units`. */
+    get allUnits() {
+        return this.roster;
+    }
     count(team) {
         let n = 0;
         for (const u of this.units)
@@ -518,6 +598,8 @@ class Sim {
         if (this.count(0) === 0 || this.count(1) === 0)
             return;
         this.phase = 'fighting';
+        if (squadRoles_1.ENABLE_SQUAD_ROLES)
+            (0, squadRoles_1.assignSquadRoles)(this.units, this.rng); // Ý 3: Đội trưởng + Phẩm chất (rng seed -> replay tất định)
         this.assassinStrike = [false, false];
         this.rallyActive = [ENABLE_RALLY, ENABLE_RALLY];
         this.rallyBushes = [this.bushes.filter((b) => (0, exports.sideOf)(b.x) === 0), this.bushes.filter((b) => (0, exports.sideOf)(b.x) === 1)];
@@ -554,6 +636,7 @@ class Sim {
         this.obstacles = this.terrainObstacles.slice(); // đá cũ bị xóa nhưng địa hình giữ nguyên
         this.terrainNav?.routes.clear();
         this.meteors = [];
+        this.slowZones = [];
         this.nextObstacleAt = 2;
         this.nextMeteorAt = constants_1.METEOR_START_SEC;
         this.wallActive = false;
@@ -566,9 +649,14 @@ class Sim {
         this.obstacles = this.terrainObstacles.slice();
         this.terrainNav?.routes.clear();
         this.meteors = [];
+        this.slowZones = [];
         this.nextMeteorAt = constants_1.METEOR_START_SEC;
+        this.restoreBushes(); // bụi bị thiên thạch phá trong trận thì mọc lại
         this.units = [...this.roster]; // đưa quân đã chết trong trận trở lại sân (step() đã lọc chúng khỏi units)
         for (const u of this.units) {
+            (0, squadRoles_1.revertSquadRole)(u); // hoàn nguyên Đội trưởng/Phẩm chất trước khi đặt hp = maxHp (Bắt đầu lại sẽ bốc vai mới)
+            (0, battleLevel_1.resetBattleLevel)(u);
+            u.paceDmg = undefined;
             u.x = u.spawnX;
             u.y = u.spawnY;
             u.alive = true;
@@ -607,6 +695,10 @@ class Sim {
             u.revealUntil = undefined;
             u.ambushBushId = undefined;
             u.kyuremDrRemaining = undefined;
+            u.statHp = u.maxHp;
+            u.damageDealt = 0;
+            u.damageTaken = 0;
+            u.healingDone = 0;
             u.safeguardRemaining = undefined;
             u.safeguardCharge = undefined;
             if (u.baseStats) {
@@ -628,6 +720,8 @@ class Sim {
         this.obstacles = this.terrainObstacles.slice();
         this.terrainNav?.routes.clear();
         this.meteors = [];
+        this.slowZones = [];
+        this.restoreBushes();
         this.units = [];
         this.roster = [];
         this.castEvents = [];
@@ -684,6 +778,7 @@ class Sim {
         if (!target.alive)
             return;
         if ((0, passives_1.tryRebirth)(target)) {
+            target.statHp = target.hp; // hồi sinh KHÔNG phải hồi máu: bỏ mốc cũ để thống kê không ghi +30% máu là "healingDone"
             // passive Resurrect (Ho-oh): sống lại thay vì chết, phát sự kiện cho VFX + chữ nổi
             this.castEvents.push({
                 casterId: target.id,
@@ -699,6 +794,10 @@ class Sim {
             return;
         }
         target.alive = false;
+        if (this.currentActor && this.currentActor.team !== target.team) {
+            (0, battleLevel_1.tryVeteranLevelUp)(this.currentActor, true);
+        }
+        (0, battleLevel_1.onUnitDeathEscalation)(target, this.currentActor, this.units, time);
         this.deathEvents.push({
             unitId: target.id,
             defId: target.defId,
@@ -724,9 +823,17 @@ class Sim {
         this.deathEvents = this.deathEvents.filter((e) => nowSec - e.time < 0.8);
         this.rebuildGrids();
         this.byId.clear();
-        for (const e of this.units)
+        for (const e of this.units) {
             this.byId.set(e.id, e);
+            e.statHp = e.hp > 0 ? e.hp : 0; // mốc máu đầu tick cho thống kê cuối trận (battleStats.ts)
+        }
         this.peelCache = (0, tactics_1.buildPeelCache)(this.units, (e) => (0, combat_1.isImmune)(e, nowSec));
+        this.focusCount.clear();
+        for (const a of this.units) {
+            if (!a.alive || a.targetId === undefined)
+                continue;
+            this.focusCount.set(a.targetId, (this.focusCount.get(a.targetId) ?? 0) + 1);
+        }
         this.auraSources.length = 0;
         this.dangerNowSec = nowSec;
         this.dangerScanTick = -1; // buộc quét lại ở lần hỏi đầu tick (castEvents vừa được lọc)
@@ -741,6 +848,8 @@ class Sim {
             e.bushId = checkBush ? (0, bush_1.findBushAt)(this.bushGrid, e.x, e.y) : undefined;
         }
         (0, passives_1.applyLunarAura)(this.units, dt);
+        // Thống kê: hồi máu thụ động Lunar Aura (chưa có lượt của ai) ghi công cho Cresselia cùng đội còn sống
+        (0, battleStats_1.flushStats)(this.units, null, (healed) => this.units.find((c) => c.alive && c.team === healed.team && c.defId === 'cresselia'));
         // Sát thủ chờ đúng lúc (tactics.ts): khi đủ tín hiệu thì cả đội lao vào, chốt một lần (không quay lại chờ)
         for (const tm of [0, 1]) {
             if (this.rallyActive[tm] && this.updateRally(tm, nowSec)) {
@@ -756,7 +865,7 @@ class Sim {
                 (0, tactics_1.clearAmbushPins)(tm, this.units);
             }
             const prevKind = this.teamPlans[tm].kind;
-            this.teamPlans[tm] = (0, tactics_1.selectTeamPlan)(tm, this.units, this.teamPlans[tm], nowSec, checkBush ? this.bushes : [], this.ambushLockoutUntil[tm]); // kế hoạch đội (BLITZKRIEG, AMBUSH hoặc PINCER, chỉ một)
+            this.teamPlans[tm] = (0, tactics_1.selectTeamPlan)(tm, this.units, this.teamPlans[tm], nowSec, checkBush ? this.bushes : [], this.ambushLockoutUntil[tm], !this.rallyActive[tm] && this.hasDefensePoint(tm)); // kế hoạch đội (BLITZKRIEG, AMBUSH hoặc PINCER, chỉ một)
             if (this.teamPlans[tm].kind === 'ambush') {
                 (0, tactics_1.assignAmbushBushes)(tm, this.units, this.bushes);
             }
@@ -767,6 +876,8 @@ class Sim {
         }
         // Chướng ngại vật: dọn cái hết hạn, đến hẹn thì sinh thêm (ưu tiên nơi đông quân)
         this.obstacles = this.obstacles.filter((o) => nowSec < o.expireAt);
+        if (this.slowZones.length > 0)
+            this.slowZones = this.slowZones.filter((z) => nowSec < z.expireAt);
         if (!this.randomEventsEnabled) {
             this.nextObstacleAt = nowSec + OBSTACLE_INTERVAL_MIN; // đang tắt: dời lịch (không dùng rng) để bật lại không sinh dồn ngay
         }
@@ -779,11 +890,22 @@ class Sim {
         if (!this.randomEventsEnabled) {
             this.nextMeteorAt = Math.max(this.nextMeteorAt, nowSec + constants_1.METEOR_INTERVAL_MIN); // đang tắt: luôn cách >= 6s nên `meteorSpreadFactor` (giãn đội trước 1.5s) không kích hoạt vô ích; không dùng rng
         }
-        else if (nowSec >= this.nextMeteorAt) {
-            this.spawnMeteor(nowSec);
-            if (nowSec >= constants_1.METEOR_DOUBLE_AFTER_SEC)
-                this.spawnMeteor(nowSec); // sau 2 phút: 2 viên cùng một tick (spawnMeteor tự tránh đẻ trùng viên vừa sinh)
-            this.nextMeteorAt = nowSec + (constants_1.METEOR_INTERVAL_MIN + this.rng() * constants_1.METEOR_INTERVAL_VAR) * meteorIntervalScale(nowSec);
+        else {
+            // Cổng chênh quân (Phiên 256): chỉ rơi khi chênh quân đủ lớn (hoặc ngoại lệ 1-3 vs 7-9); chênh càng nhiều càng dày (nhiều viên/đợt) và càng nhanh (chu kỳ ngắn)
+            const armyCountTeam0 = this.count(0);
+            const armyCountTeam1 = this.count(1);
+            if (!isMeteorAllowedByArmyGap(armyCountTeam0, armyCountTeam1)) {
+                this.nextMeteorAt = Math.max(this.nextMeteorAt, nowSec + constants_1.METEOR_GAP_RECHECK_SEC); // bị chặn: dời lịch (không dùng rng) để cổng mở lại không sinh dồn ngay và `meteorSpreadFactor` không giãn đội vô ích
+            }
+            else if (nowSec >= this.nextMeteorAt) {
+                const gapSeverity = meteorGapSeverity(armyCountTeam0, armyCountTeam1);
+                const meteorsThisWave = (nowSec >= constants_1.METEOR_DOUBLE_AFTER_SEC ? 2 : 1) + Math.round(gapSeverity * constants_1.METEOR_GAP_EXTRA_MAX); // sau 2 phút: 2 viên gốc (spawnMeteor tự tránh đẻ trùng viên vừa sinh) + thêm viên theo độ chênh
+                for (let waveIndex = 0; waveIndex < meteorsThisWave; waveIndex++)
+                    this.spawnMeteor(nowSec);
+                const timeBasedInterval = (constants_1.METEOR_INTERVAL_MIN + this.rng() * constants_1.METEOR_INTERVAL_VAR) * meteorIntervalScale(nowSec);
+                const gapIntervalScale = 1 - (1 - constants_1.METEOR_GAP_INTERVAL_MIN_SCALE) * gapSeverity;
+                this.nextMeteorAt = nowSec + Math.max(constants_1.METEOR_GAP_INTERVAL_FLOOR, timeBasedInterval * gapIntervalScale);
+            }
         }
         for (const m of this.meteors) {
             if (nowSec >= m.landAt && !m.landed) {
@@ -795,6 +917,12 @@ class Sim {
         if (this.timeStop && nowSec >= this.timeStop.until)
             this.timeStop = undefined;
         // Giãn đội hình khi thiên thạch đang cảnh báo/sắp sinh (tactics.ts): 1 = bình thường (co cụm), tối đa SPREAD_MAX; tính 1 lần/tick cho cả hai đội
+        (0, battleStats_1.flushStats)(this.units, null); // sát thương môi trường (thiên thạch...) trước các lượt: chỉ tính damageTaken
+        const pace = (0, pacing_1.paceAt)(nowSec); // nhịp trận 3 hồi (B28 Bước 3): thuần hàm của nowSec, không rng
+        for (const pu of this.units)
+            pu.paceDmg = pace.damage * (0, battleLevel_1.levelDamageMult)(pu); // hồi 3 + cấp trận (Lv1..3), boostOutgoing đọc
+        let statActor = null; // quân đang có lượt, để ghi công thay đổi máu cho đúng người (battleStats.ts)
+        this.currentActor = null;
         const spread = (0, tactics_1.meteorSpreadFactor)(this.meteors, this.nextMeteorAt, nowSec);
         // Theo đội: thêm giãn khi chiêu AoE của đội kia đang có vùng danger (castEvents.danger); lấy max với giãn do thiên thạch
         const spreadByTeam = [
@@ -811,6 +939,14 @@ class Sim {
                 continue; // Bị đóng băng hoàn toàn: dừng hồi chiêu, hồi máu, di chuyển, đánh
             }
             u.isTimeFrozen = false;
+            // Thống kê: dồn thay đổi máu của lượt trước cho quân trước đó, rồi chuyển lượt sang u (quân đóng băng ở trên không có lượt nên không vào đây)
+            (0, battleStats_1.flushStats)(this.units, statActor);
+            if (statActor) {
+                (0, battleLevel_1.tryVeteranLevelUp)(statActor, false);
+                statActor.paceDmg = pace.damage * (0, battleLevel_1.levelDamageMult)(statActor);
+            }
+            statActor = u;
+            this.currentActor = u;
             u.timeFrozenUntil = undefined;
             (0, passives_1.updatePassive)(u, nowSec); // passive theo thời gian (Slow Start của Regigigas)
             // Liên hoàn đấm Muda Muda của Dio:
@@ -822,15 +958,18 @@ class Sim {
                 }
                 else {
                     // Đang đứng đấm: hồi chiêu, hồi máu, hồi mana vẫn chạy (trước đây `continue` làm Muda liên tục đóng băng mọi hồi chiêu và không bao giờ tung được chiêu)
-                    u.cd = Math.max(0, u.cd - dt);
+                    u.cd = Math.max(0, u.cd - dt * pace.speed * (0, battleLevel_1.levelAtkSpeedMult)(u));
                     if (u.skillCds) {
+                        const regenMult = pace.regen * (0, battleLevel_1.levelRegenMult)(u);
                         for (const k in u.skillCds)
-                            u.skillCds[k] = Math.max(0, u.skillCds[k] - dt);
+                            u.skillCds[k] = Math.max(0, u.skillCds[k] - dt * regenMult);
                     }
-                    if (u.stats.hpRegen > 0 && u.hp < u.maxHp)
+                    if (u.stats.hpRegen > 0 && u.hp < u.maxHp) {
                         u.hp = Math.min(u.maxHp, u.hp + (u.stats.hpRegen / 5) * dt);
+                        u.statHp = u.hp; // hồi tự nhiên không tính vào healingDone
+                    }
                     if (u.maxMana > 0 && u.stats.manaRegen > 0 && u.mana < u.maxMana) {
-                        u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt);
+                        u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt * pace.regen * (0, battleLevel_1.levelRegenMult)(u));
                     }
                     // Chiêu đủ mana + hết hồi (Time Stop, Road Roller) được phép ngắt Muda; chiêu tụ lực thì kết thúc Muda để vào luồng tụ lực
                     (0, skills_1.castReadySkills)(this, u, nowSec);
@@ -840,7 +979,7 @@ class Sim {
                         continue; // Đang đứng thi triển liên hoàn đấm
                 }
             }
-            u.cd = Math.max(0, u.cd - dt);
+            u.cd = Math.max(0, u.cd - dt * pace.speed * (0, battleLevel_1.levelAtkSpeedMult)(u));
             if (u.kyuremDrRemaining !== undefined) {
                 u.kyuremDrRemaining = u.kyuremDrRemaining > dt ? u.kyuremDrRemaining - dt : undefined;
             }
@@ -848,8 +987,9 @@ class Sim {
                 u.safeguardRemaining = u.safeguardRemaining > dt ? u.safeguardRemaining - dt : undefined;
             }
             if (u.skillCds) {
+                const regenMult = pace.regen * (0, battleLevel_1.levelRegenMult)(u);
                 for (const k in u.skillCds) {
-                    u.skillCds[k] = Math.max(0, u.skillCds[k] - dt);
+                    u.skillCds[k] = Math.max(0, u.skillCds[k] - dt * regenMult);
                 }
             }
             // Cập nhật hiệu ứng trạng thái (choáng / làm chậm) + aura làm chậm (Black Kyurem)
@@ -866,12 +1006,16 @@ class Sim {
                 }
                 u.effects = u.effects.filter((ef) => ef.duration > 0);
             }
+            speedMult *= pace.speed * (0, battleLevel_1.avengerMoveMult)(u, nowSec); // nhịp trận hồi 2 + báo thù khi Đội trưởng chết
+            if (this.slowZones.length > 0)
+                speedMult *= (0, slowZone_1.slowZoneMult)(this.slowZones, u.x, u.y, nowSec); // hố thiên thạch: chạy chậm trong vùng (B27)
             // Hồi máu & hồi mana mỗi 5 giây
             if (u.stats.hpRegen > 0 && u.hp < u.maxHp) {
                 u.hp = Math.min(u.maxHp, u.hp + (u.stats.hpRegen / 5) * dt);
+                u.statHp = u.hp; // hồi tự nhiên không tính vào healingDone
             }
             if (u.maxMana > 0 && u.stats.manaRegen > 0 && u.mana < u.maxMana) {
-                u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt);
+                u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt * pace.regen * (0, battleLevel_1.levelRegenMult)(u));
             }
             // Tiến hóa Mega (Charizard, Rayquaza): kích hoạt/bộc phát/gồng 2s, xem skills/megaEvolution.ts. Đang gồng thì không di chuyển, đánh hay tung chiêu
             if ((0, skills_1.updateMegaEvolution)(this, u, nowSec))
@@ -1216,6 +1360,10 @@ class Sim {
                 }
             }
         }
+        (0, battleStats_1.flushStats)(this.units, statActor); // lượt của quân cuối
+        if (statActor)
+            (0, battleLevel_1.tryVeteranLevelUp)(statActor, false);
+        this.currentActor = null;
         this.separate();
         this.collideObstacles(nowSec);
         this.units = this.units.filter((u) => u.alive);
@@ -1325,7 +1473,7 @@ class Sim {
             if (d > limit)
                 continue;
             const hpFrac = e.maxHp > 0 ? Math.max(0, e.hp) / e.maxHp : 1;
-            const score = d * (0.5 + 0.5 * hpFrac) * (assassin && !fighterAssassin ? (0, assassin_1.isolationFactor)(this.units, e) : 1) * (0, tactics_1.targetClassFactor)(u, e, this.units, lookup) * (faPlan ? (0, tactics_1.fighterAssassinTargetFactor)(faPlan, e) : 1) * (dive ? (0, tactics_1.diveTargetFactor)(e) : 1) * (0, tactics_1.blitzkriegTargetFactor)(u, e, this.teamPlans[u.team]) * (0.85 + this.rng() * 0.3);
+            const score = d * (0.5 + 0.5 * hpFrac) * (assassin && !fighterAssassin ? (0, assassin_1.isolationFactor)(this.units, e) : 1) * (0, tactics_1.targetClassFactor)(u, e, this.units, lookup) * (faPlan ? (0, tactics_1.fighterAssassinTargetFactor)(faPlan, e) : 1) * (dive ? (0, tactics_1.diveTargetFactor)(e) : 1) * (0, tactics_1.blitzkriegTargetFactor)(u, e, this.teamPlans[u.team]) * (0, tactics_1.antiFocusFactor)((this.focusCount.get(e.id) ?? 0) - (u.targetId === e.id ? 1 : 0)) * (0.85 + this.rng() * 0.3);
             if (score < bestScore) {
                 bestScore = score;
                 best = e;
@@ -1396,7 +1544,7 @@ class Sim {
         const yMax = arena_1.ARENA_MAX_Y - r;
         let x;
         let y;
-        if (this.rng() < 0.8 && alive.length > 0) {
+        if (this.rng() < 0.9 && alive.length > 0) { // Phiên 255: nhánh nhắm theo quân 80% -> 90% (10% còn lại rải đều cả sân)
             // Chọn quân làm tâm: đội đang dẫn (tổng máu cao hơn) được trọng số 1 + METEOR_LEAD_BIAS, đội còn lại 1; hoà thì đều nhau. Vẫn đúng 1 lần gọi rng như trước (replay tất định).
             let hp0 = 0;
             let hp1 = 0;
@@ -1481,6 +1629,18 @@ class Sim {
     resolveMeteorImpact(m, nowSec) {
         this.hitOccurred = true;
         this.shootOccurred = true;
+        // Độ chênh quân tại thời điểm chạm đất (đếm 1 lần trước vòng lặp để quân chết trong chính vụ nổ không làm đổi số): bên đông hơn chịu dame cộng thêm theo `crowdLead`
+        this.destroyBushesIn(m.x, m.y, m.r); // địa hình biến đổi: vụ nổ phá bụi trong vùng (đá vỡ của tâm hố nằm ở cuối hàm)
+        if (slowZone_1.ENABLE_SLOW_ZONE) {
+            this.slowZones.push({ id: this.nextSlowZoneId++, x: m.x, y: m.y, r: m.r * slowZone_1.SLOW_ZONE_RADIUS_FRAC, bornAt: nowSec, expireAt: nowSec + slowZone_1.SLOW_ZONE_LIFE });
+            if (this.slowZones.length > slowZone_1.SLOW_ZONE_MAX)
+                this.slowZones.shift(); // quá trần: bỏ vùng cũ nhất
+        }
+        const crowdN0 = this.count(0);
+        const crowdN1 = this.count(1);
+        const crowdTeam = crowdN0 > crowdN1 ? 0 : crowdN1 > crowdN0 ? 1 : -1;
+        // Phiên 258: chỉ scale dame khi chênh quân > METEOR_SCALE_MIN_GAP (9); chênh <= 9 thì crowdLead = 0 nên crowdExtra = 0
+        const crowdLead = crowdN0 + crowdN1 > 0 && Math.abs(crowdN0 - crowdN1) > constants_1.METEOR_SCALE_MIN_GAP ? Math.abs(crowdN0 - crowdN1) / (crowdN0 + crowdN1) : 0;
         this.castEvents.push({
             casterId: -1,
             skillId: 'meteor_impact',
@@ -1500,7 +1660,7 @@ class Sim {
                 r: 14 * constants_1.OBSTACLE_SIZE_MULT,
                 bornAt: nowSec,
                 solidAt: nowSec + 0.1,
-                expireAt: nowSec + 7.0,
+                expireAt: nowSec + METEOR_ROCK_LIFE,
             });
         }
         for (const u of this.units) {
@@ -1527,7 +1687,9 @@ class Sim {
                 u.hurtUntil = nowSec + 0.35;
                 const raw = Math.max(1, Math.min(constants_1.METEOR_DAMAGE, Math.round(u.maxHp * meteorDamageFrac(nowSec)))); // 20% maxHp đầu trận -> 40% sau 60s, trần cố định 200
                 // Luôn qua mitigate (Mega miễn, Multiscale, Road Roller...). Thiên thạch KẾT LIỄU được mọi quân: hết máu thì chết qua killUnit (Resurrect của Ho-oh vẫn kích hoạt).
-                u.hp -= (0, combat_1.mitigate)(u, raw, true);
+                // Dame cộng thêm theo chênh quân: chỉ bên đông hơn, tính SAU trần METEOR_DAMAGE (raw đã bị trần) nên không bị trần chặn; vẫn qua mitigate (Mega/Multiscale/Road Roller)
+                const crowdExtra = u.team === crowdTeam ? Math.round(u.maxHp * constants_1.METEOR_CROWD_DAMAGE_BONUS * crowdLead) : 0;
+                u.hp -= (0, combat_1.mitigate)(u, raw + crowdExtra, true);
                 if (u.hp <= 0)
                     this.killUnit(u, nowSec);
             }

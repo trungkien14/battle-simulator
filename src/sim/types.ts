@@ -188,6 +188,11 @@ export interface Unit {
   damageTaken?: number; // thống kê trận: tổng máu đã mất (kể cả thiên thạch/va đá)
   healingDone?: number; // thống kê trận: tổng máu đã hồi cho mình và đồng đội (hồi thực, không tính phần vượt maxHp)
   paceDmg?: number; // B28 Bước 3: hệ số sát thương gây ra theo nhịp trận (pacing.ts), Sim.step đặt mỗi tick; boostOutgoing đọc. undefined = 1
+  battleLevel?: 1 | 2 | 3; // Cấp trong trận (battleLevel.ts): 1 mặc định, tối đa 3 (từ Chiến công hoặc Di sản đồng đội)
+  avengerLevels?: number; // Số tầng Di sản nhận được khi đồng đội cùng defId chết (0..2)
+  veteranUsed?: boolean; // Đã từng lên cấp bằng Chiến công (tối đa +1 cấp từ đường này)
+  bounty?: boolean; // Mang ấn Truy nã (lên cấp bằng Chiến công): khi chết hồi máu + mana cho kẻ kết liễu & đồng đội gần
+  avengerSpeedUntil?: number; // Mốc (giây sim) hết buff +15% tốc chạy khi Đội trưởng cùng defId tử trận
   ambushBushId?: number; // B21: id cụm bụi được ghim khi đội đang ở kế hoạch 'ambush' (cache, không tính lại mỗi tick)
 }
 

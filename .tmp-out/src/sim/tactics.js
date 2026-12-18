@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SPREAD_STEP_FRAC = exports.RETREAT_CHASE_MAX_SEC = exports.RETREAT_REST_SEC = exports.RETREAT_LOCKOUT_SEC = exports.RETREAT_MAX_SEC = exports.PEEL_HOLD_SEC = exports.BACKLINE_RETREAT_SLACK = exports.NO_PLAN = exports.CHAIN_CC_TARGET_MULT = exports.AMBUSH_BAIT_MARGIN = exports.AMBUSH_TRIGGER_PAD = exports.AMBUSH_LOCKOUT_SEC = exports.AMBUSH_MAX_SEC = exports.AMBUSH_SEEK_RANGE = exports.AMBUSH_MIN_HIDE_FRAC = exports.AMBUSH_EARLY_SEC = exports.AMBUSH_HP_RATIO_MAX = exports.PINCER_WING_HOLD_OFFSET = exports.ENABLE_PINCER_CENTER = exports.PINCER_MIN_UNITS = exports.PINCER_BALANCE_MAX_RATIO = exports.PINCER_FLANK_SPREAD = exports.PINCER_FLANK_MAX_MULT = exports.BLITZKRIEG_SCORE_MULT = exports.BLITZKRIEG_SWITCH_MARGIN = exports.BLITZKRIEG_WEAK_RATIO = exports.BLITZKRIEG_Y_BANDS = exports.PLAN_LOCK_DURATION = exports.PLAN_EVAL_INTERVAL = exports.ENABLE_CHAIN_CC = exports.ENABLE_AMBUSH = exports.ENABLE_PINCER = exports.ENABLE_BLITZKRIEG = exports.ENABLE_PLAN_SELECTOR = exports.DIVE_SCAN_RANGE = void 0;
+exports.ANTI_FOCUS_CAP = exports.ANTI_FOCUS_STEP = exports.ENABLE_ANTI_FOCUS = exports.SPREAD_STEP_FRAC = exports.RETREAT_CHASE_MAX_SEC = exports.RETREAT_REST_SEC = exports.RETREAT_LOCKOUT_SEC = exports.RETREAT_MAX_SEC = exports.PEEL_HOLD_SEC = exports.BACKLINE_RETREAT_SLACK = exports.NO_PLAN = exports.CHAIN_CC_TARGET_MULT = exports.AMBUSH_BAIT_MARGIN = exports.AMBUSH_TRIGGER_PAD = exports.AMBUSH_LOCKOUT_SEC = exports.AMBUSH_MAX_SEC = exports.AMBUSH_SEEK_RANGE = exports.AMBUSH_MIN_HIDE_FRAC = exports.AMBUSH_EARLY_SEC = exports.AMBUSH_HP_RATIO_MAX = exports.PINCER_WING_HOLD_OFFSET = exports.ENABLE_PINCER_CENTER = exports.PINCER_MIN_UNITS = exports.PINCER_BALANCE_MAX_RATIO = exports.PINCER_FLANK_SPREAD = exports.PINCER_FLANK_MAX_MULT = exports.BLITZKRIEG_SCORE_MULT = exports.BLITZKRIEG_SWITCH_MARGIN = exports.BLITZKRIEG_WEAK_RATIO = exports.BLITZKRIEG_Y_BANDS = exports.PLAN_LOCK_DURATION = exports.PLAN_EVAL_INTERVAL = exports.DEFEND_MIN_UNITS = exports.DEFEND_EXIT_RATIO = exports.DEFEND_ENTER_RATIO = exports.DEFEND_OVERRIDES_PINCER = exports.ENABLE_DEFEND = exports.ENABLE_CHAIN_CC = exports.ENABLE_AMBUSH = exports.ENABLE_PINCER = exports.ENABLE_BLITZKRIEG = exports.ENABLE_PLAN_SELECTOR = exports.DIVE_SCAN_RANGE = void 0;
 exports.isPillarCaster = isPillarCaster;
 exports.isFighterAssassin = isFighterAssassin;
 exports.fighterAssassinPlan = fighterAssassinPlan;
@@ -47,6 +47,7 @@ exports.meteorSpreadFactor = meteorSpreadFactor;
 exports.dangerSpreadFactor = dangerSpreadFactor;
 exports.allySpreadPush = allySpreadPush;
 exports.targetClassFactor = targetClassFactor;
+exports.antiFocusFactor = antiFocusFactor;
 const arena_1 = require("./arena");
 const assassin_1 = require("./assassin");
 const types_1 = require("./types");
@@ -196,6 +197,17 @@ exports.ENABLE_PINCER = true;
 exports.ENABLE_AMBUSH = true;
 exports.ENABLE_CHAIN_CC = true;
 /**
+ * DEFEND (B23 [2a], CHỈ CHỌN KẾ HOẠCH + NHÃN, chưa đổi cách đi; lùi-giữ-phản công là [2b]/[2c]): đội YẾU thế (sức mạnh = tổng máu x tổng dps xấp xỉ, mình / địch <= DEFEND_ENTER_RATIO) và có điểm thủ (cổ chai, defense.ts)
+ * và đã qua pha tập hợp thì vào 'defend'; ở lại tới khi tỉ lệ >= DEFEND_EXIT_RATIO (trễ chống rung; `planBroken` cho phép thoát sớm khi đạt ngưỡng này). Ưu tiên: BLITZKRIEG > AMBUSH > DEFEND > PINCER.
+ * Chỉ bên yếu mới thủ (hòa thì không ai thủ). dps xấp xỉ mỗi quân = (công vật lý + công phép) x tốc đánh (chưa tính chiêu/crit). Chỉnh cân bằng = sửa hằng số DEFEND_*; tắt = ENABLE_DEFEND = false.
+ * DEFEND_OVERRIDES_PINCER = false (tạm): 'defend' CHƯA có hành vi riêng ([2b]) nên KHÔNG được chặn PINCER (thế thì đội yếu mất gọng kìm mà không được gì); khi đó 'defend' chỉ lấp chỗ 'none' sau khi PINCER không đủ điều kiện. Làm xong [2b] thì đặt true để đúng ưu tiên B23 (BLITZKRIEG > AMBUSH > DEFEND > PINCER).
+ */
+exports.ENABLE_DEFEND = true;
+exports.DEFEND_OVERRIDES_PINCER = false;
+exports.DEFEND_ENTER_RATIO = 0.75;
+exports.DEFEND_EXIT_RATIO = 0.95;
+exports.DEFEND_MIN_UNITS = 3;
+/**
  * Nhịp đánh giá lại kế hoạch (giây) và thời gian khóa tối thiểu một kế hoạch đã chọn (giây).
  * B19: khóa 7s (trước 2.5s) để mắt người theo kịp ý đồ; trong lúc khóa chỉ đổi khi kế hoạch VỠ (`planBroken`: Pincer mất một cánh hoặc trung tâm, Blitzkrieg dải lối phá hết địch).
  */
@@ -245,11 +257,51 @@ function blitzkriegBandOf(y) {
     return Math.min(exports.BLITZKRIEG_Y_BANDS - 1, Math.max(0, Math.floor(t * exports.BLITZKRIEG_Y_BANDS)));
 }
 const NO_CHOICE = { kind: 'none', band: -1 };
+const DEFEND_CHOICE = { kind: 'defend', band: -1 };
+/** dps xấp xỉ của một quân = (công vật lý + công phép) x tốc đánh; chưa tính chiêu/crit/xuyên giáp. Thuần hàm. */
+function approxDps(u) {
+    return (u.stats.physicalAttack + u.stats.magicAttack) * u.stats.attackSpeed;
+}
+/** Sức mạnh đội = tổng máu x tổng dps xấp xỉ (cùng dạng định luật Lanchester); trả sức mạnh `team` / sức mạnh địch (Infinity khi địch hết hoặc địch không có dps). Thuần hàm, không rng. */
+function teamPowerRatio(team, units) {
+    let myHp = 0;
+    let myDps = 0;
+    let foeHp = 0;
+    let foeDps = 0;
+    for (const u of units) {
+        if (!u.alive)
+            continue;
+        const hp = Math.max(0, u.hp);
+        if (u.team === team) {
+            myHp += hp;
+            myDps += approxDps(u);
+        }
+        else {
+            foeHp += hp;
+            foeDps += approxDps(u);
+        }
+    }
+    const foe = foeHp * foeDps;
+    return foe > 0 ? (myHp * myDps) / foe : Infinity;
+}
+/** B23 [2a]: đội có nên ở 'defend' không (có điểm thủ, đủ quân, yếu thế với trễ: vào khi <= ENTER, ở đến khi >= EXIT). Thuần hàm, không rng. */
+function wantsDefend(team, units, current, available) {
+    if (!exports.ENABLE_DEFEND || !available)
+        return false;
+    let allies = 0;
+    for (const u of units)
+        if (u.alive && u.team === team)
+            allies++;
+    if (allies < exports.DEFEND_MIN_UNITS)
+        return false;
+    const ratio = teamPowerRatio(team, units);
+    return current.kind === 'defend' ? ratio < exports.DEFEND_EXIT_RATIO : ratio <= exports.DEFEND_ENTER_RATIO;
+}
 /**
  * Ứng viên kế hoạch từ tổng máu địch theo dải Y (xem khối chú thích trên), không xét khóa/nhịp. Thuần hàm, không rng; hòa thì dải có chỉ số nhỏ hơn thắng (tất định).
  * Cần >= 2 dải có địch; BLITZKRIEG xét trước (ngưỡng có trễ theo `current.kind`), rồi PINCER khi dàn đều; còn lại 'none'.
  */
-function evaluatePlan(team, units, current, bushes, nowSec, ambushLockoutUntil) {
+function evaluatePlan(team, units, current, bushes, nowSec, ambushLockoutUntil, defendAvailable) {
     if (current.kind === 'ambush')
         return { kind: 'ambush', band: -1 };
     const strength = new Array(exports.BLITZKRIEG_Y_BANDS).fill(0);
@@ -278,7 +330,9 @@ function evaluatePlan(team, units, current, bushes, nowSec, ambushLockoutUntil) 
             strongest = b;
     }
     if (populated < 2) {
-        return canAmbush(team, units, bushes, nowSec, ambushLockoutUntil) ? { kind: 'ambush', band: -1 } : NO_CHOICE;
+        if (canAmbush(team, units, bushes, nowSec, ambushLockoutUntil))
+            return { kind: 'ambush', band: -1 };
+        return wantsDefend(team, units, current, defendAvailable) ? DEFEND_CHOICE : NO_CHOICE;
     }
     const avg = total / populated;
     const ratio = avg > 0 ? strength[weakest] / avg : 1;
@@ -297,6 +351,8 @@ function evaluatePlan(team, units, current, bushes, nowSec, ambushLockoutUntil) 
     }
     if (canAmbush(team, units, bushes, nowSec, ambushLockoutUntil))
         return { kind: 'ambush', band: -1 };
+    if (exports.DEFEND_OVERRIDES_PINCER && wantsDefend(team, units, current, defendAvailable))
+        return DEFEND_CHOICE; // B23: ưu tiên đúng đặc tả chỉ khi 'defend' đã có hành vi riêng ([2b])
     if (exports.ENABLE_PINCER && totalCount >= exports.PINCER_MIN_UNITS && strength[weakest] > 0 && strength[strongest] <= exports.PINCER_BALANCE_MAX_RATIO * strength[weakest]) {
         let allyCount = 0;
         for (const a of units)
@@ -305,19 +361,21 @@ function evaluatePlan(team, units, current, bushes, nowSec, ambushLockoutUntil) 
         if (allyCount >= exports.PINCER_MIN_UNITS)
             return { kind: 'pincer', band: -1 };
     }
+    if (!exports.DEFEND_OVERRIDES_PINCER && wantsDefend(team, units, current, defendAvailable))
+        return DEFEND_CHOICE; // chỉ khi PINCER không đủ điều kiện
     return NO_CHOICE;
 }
 /**
  * Kế hoạch của đội `team` (xem khối chú thích trên). ENABLE_PLAN_SELECTOR tắt -> luôn NO_PLAN (không ép kế hoạch). Chưa tới nhịp đánh giá (PLAN_EVAL_INTERVAL) thì trả lại đúng `current`.
  * Tới nhịp thì tính ứng viên (`evaluatePlan`): giống `current` thì giữ; khác (loại hoặc dải) mà `current` còn khóa và CHƯA VỠ (`planBroken`) thì vẫn giữ `current`; hết khóa hoặc vỡ mới đổi và khóa lại PLAN_LOCK_DURATION.
  */
-function selectTeamPlan(team, units, current, nowSec, bushes = [], ambushLockoutUntil = 0) {
+function selectTeamPlan(team, units, current, nowSec, bushes = [], ambushLockoutUntil = 0, defendAvailable = false) {
     if (!exports.ENABLE_PLAN_SELECTOR)
         return exports.NO_PLAN;
     if (nowSec < current.evalAt)
         return current;
     const evalAt = nowSec + exports.PLAN_EVAL_INTERVAL;
-    const next = evaluatePlan(team, units, current, bushes, nowSec, ambushLockoutUntil);
+    const next = evaluatePlan(team, units, current, bushes, nowSec, ambushLockoutUntil, defendAvailable);
     const snap = planSnapshot(team, units, current);
     if ((next.kind === current.kind && next.band === current.band) || (nowSec < current.lockUntil && !planBroken(team, units, current, snap))) {
         return { kind: current.kind, band: current.band, lockUntil: current.lockUntil, evalAt, ...snap };
@@ -354,6 +412,8 @@ function planBroken(team, units, plan, snap) {
         }
         return true;
     }
+    if (plan.kind === 'defend')
+        return teamPowerRatio(team, units) >= exports.DEFEND_EXIT_RATIO; // B23 [2a]: hồi sức đủ thì được thoát sớm
     if (plan.kind !== 'pincer')
         return false;
     let center = false;
@@ -645,6 +705,8 @@ function isFrontline(u) {
 }
 /** Khe đệm (px, tâm-tâm): hậu tuyến đứng sau tanker gần mục tiêu nhất ít nhất chừng này. */
 const BACKLINE_OFFSET = 40;
+/** B28: Đội trưởng tiền tuyến (`squadRole === 'captain'`) được coi như đứng gần mục tiêu hơn chừng này (px) khi chọn mỏ neo của `holdBehindAnchor`; chỉnh cân bằng = sửa hằng số. */
+const CAPTAIN_ANCHOR_BIAS = 24;
 /**
  * Hậu tuyến giữ sau tiền tuyến: trả khoảng cách tối thiểu (tâm-tâm) tới `target` mà `u` được phép tiến tới
  * = khoảng cách từ tiền tuyến đồng đội gần `target` nhất + BACKLINE_OFFSET. `u` không phải hậu tuyến, hoặc đội không còn tiền tuyến
@@ -742,7 +804,8 @@ function holdBehindAnchor(u, target, units, freeIfAhead, offset = BACKLINE_OFFSE
     for (const a of units) {
         if (!a.alive || a.team !== u.team || a.id === u.id || !isFrontline(a))
             continue;
-        const d = Math.hypot(a.x - target.x, a.y - target.y);
+        // B28: Đội trưởng tiền tuyến được ưu tiên làm mỏ neo (khoảng cách tính như đứng gần mục tiêu hơn CAPTAIN_ANCHOR_BIAS px)
+        const d = Math.hypot(a.x - target.x, a.y - target.y) - (a.squadRole === 'captain' ? CAPTAIN_ANCHOR_BIAS : 0);
         if (d < anchorDist)
             anchorDist = d;
     }
@@ -1283,4 +1346,14 @@ function targetClassFactor(attacker, enemy, units, getUnit) {
         }
     }
     return 1;
+}
+// ---- Chống dồn mục tiêu (anti-focus, Phiên 254) ----
+/** Chia giao tranh thành nhiều cặp đối đầu thay vì cả đội dồn vào vài địch gần nhất: điểm chọn mục tiêu của `pickTarget` nhân thêm (1 + ANTI_FOCUS_STEP * số đồng đội ĐÃ nhắm địch đó, tối đa ANTI_FOCUS_CAP). Điểm càng THẤP càng được nhắm nên địch bị nhiều người nhắm sẽ kém ưu tiên. Thuần hàm, không rng. ENABLE_ANTI_FOCUS = false: tắt (để so A/B). */
+exports.ENABLE_ANTI_FOCUS = true;
+exports.ANTI_FOCUS_STEP = 0.25;
+exports.ANTI_FOCUS_CAP = 4;
+function antiFocusFactor(allyTargeting) {
+    if (!exports.ENABLE_ANTI_FOCUS || allyTargeting <= 0)
+        return 1;
+    return 1 + exports.ANTI_FOCUS_STEP * Math.min(allyTargeting, exports.ANTI_FOCUS_CAP);
 }

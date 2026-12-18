@@ -7,6 +7,7 @@ import { PLAN_LABEL, planOverlay } from './src/render/planOverlay';
 import { BattleStatsPanel } from './src/render/BattleStatsPanel';
 import { hasSprite, prewarmSprites } from './src/render/sprites';
 import { Sim, sideOf } from './src/sim/sim';
+import { paceAt } from './src/sim/pacing';
 import { resetTension, tension, updateTension } from './src/sim/tension';
 import type { TeamPlanKind } from './src/sim/tactics';
 import { makeStats, STAT_INFO, StatKey } from './src/sim/stats';
@@ -664,7 +665,7 @@ export default function App() {
                   },
                 ]}
               />
-              <Text style={s.pillText}>{status}</Text>
+              <Text style={s.pillText}>{sim.phase === 'fighting' ? `${status} · Hồi ${paceAt(sim.tick / 30).phase}` : status}</Text>
               <View style={s.pillDivider} />
               <Text style={[s.teamCount, { color: '#60a5fa' }]}>Xanh {sim.count(0)}</Text>
               <Text style={s.teamSep}>·</Text>
