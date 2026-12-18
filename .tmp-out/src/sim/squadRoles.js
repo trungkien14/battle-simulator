@@ -8,28 +8,28 @@ exports.assignSquadRoles = assignSquadRoles;
  * Gọi 1 lần ở Sim.start() với rng có seed (replay tất định); restartBattle gọi `revertSquadRole` để hoàn nguyên.
  */
 exports.ENABLE_SQUAD_ROLES = true;
-exports.CAPTAIN_HP_MULT = 1.15;
+exports.CAPTAIN_HP_MULT = 1.08;
 exports.TRAITS = ['berserk', 'swift', 'arcane', 'bulwark'];
 /** Áp phẩm chất lên một bộ chỉ số (sửa tại chỗ). Nhân tương đối; giảm hồi chiêu/né là cộng điểm tỷ lệ. */
 function applyTrait(s, trait) {
     switch (trait) {
-        case 'berserk': // Cuồng chiến: +12% công, -8% máu
-            s.physicalAttack *= 1.12;
-            s.magicAttack *= 1.12;
-            s.maxHp *= 0.92;
+        case 'berserk': // Cuồng chiến: +6% công, -4% máu
+            s.physicalAttack *= 1.06;
+            s.magicAttack *= 1.06;
+            s.maxHp *= 0.96;
             break;
-        case 'swift': // Thần tốc: +12% tốc chạy & tốc đánh, né +2 điểm %
-            s.moveSpeed *= 1.12;
-            s.attackSpeed *= 1.12;
-            s.dodge += 0.02;
+        case 'swift': // Thần tốc: +6% tốc chạy & tốc đánh, né +1 điểm %
+            s.moveSpeed *= 1.06;
+            s.attackSpeed *= 1.06;
+            s.dodge += 0.01;
             break;
-        case 'arcane': // Bí thuật: +15% hồi mana, +8 điểm % giảm hồi chiêu
-            s.manaRegen *= 1.15;
-            s.cooldownReduction += 0.08;
+        case 'arcane': // Bí thuật: +8% hồi mana, +4 điểm % giảm hồi chiêu
+            s.manaRegen *= 1.08;
+            s.cooldownReduction += 0.04;
             break;
-        case 'bulwark': // Kiên cố: +15% giáp & kháng phép
-            s.armor *= 1.15;
-            s.magicDefense *= 1.15;
+        case 'bulwark': // Kiên cố: +8% giáp & kháng phép
+            s.armor *= 1.08;
+            s.magicDefense *= 1.08;
             break;
     }
 }

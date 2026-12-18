@@ -2,15 +2,16 @@ import type { Unit } from './types';
 
 /**
  * Hệ thống Cấp độ trong trận (Lv1 -> Lv2 -> Lv3) kết hợp 2 đường đối trọng:
- *  - Chiến công (Veteran): hạ 1 địch hoặc gây sát thương >= 1.5x maxHp -> +1 cấp (tối đa 1 lần từ đường này), hồi 10% maxHp, gắn ấn Truy nã (Bounty).
- *  - Di sản (Avenger): mỗi đồng đội cùng (team, defId) chết -> đồng đội cùng loại còn sống +1 cấp; nếu Đội trưởng chết -> +15% tốc chạy 4s.
+ *  - Chiến công (Veteran): hạ 1 địch hoặc gây sát thương >= 1.5x maxHp -> +1 cấp (tối đa 1 lần từ đường này), gắn ấn Truy nã (Bounty); không hồi máu để tránh snowball.
+ *  - Di sản (Avenger): mỗi đồng đội tử trận -> tối đa AVENGER_MAX_RECIPIENTS (2) đồng đội cùng team gần nhất còn sống +1 cấp; nếu Đội trưởng chết -> +15% tốc chạy 4s.
  * Thuần hàm, không rng, không import Sim -> replay tất định 100%, không sửa u.stats nên không xung đột Mega/SlowStart/restartBattle.
  */
 export const ENABLE_BATTLE_LEVEL = true;
 export const MAX_BATTLE_LEVEL = 3;
 
 export const VETERAN_DMG_HP_MULT = 1.5;
-export const VETERAN_HEAL_FRAC = 0.1;
+export const VETERAN_HEAL_FRAC = 0;
+export const AVENGER_MAX_RECIPIENTS = 2;
 
 export const BOUNTY_RADIUS = 120;
 export const BOUNTY_HEAL_FRAC = 0.15;
@@ -65,7 +66,7 @@ export function tryVeteranLevelUp(u: Unit, gotKill = false): void {
   u.veteranUsed = true;
   u.bounty = true;
   promoteUnit(u);
-  if (u.hp < u.maxHp) {
+  if (VETERAN_HEAL_FRAC > 0 && u.hp < u.maxHp) {
     u.hp = Math.min(u.maxHp, u.hp + Math.max(1, Math.round(u.maxHp * VETERAN_HEAL_FRAC)));
   }
 }
@@ -92,10 +93,19 @@ export function onUnitDeathEscalation(victim: Unit, killer: Unit | null, units: 
     }
   }
 
-  // 2. Di sản đồng đội (Avenger): đồng đội cùng (team, defId) còn sống nhận +1 cấp
+  // 2. Di sản đồng đội (Avenger): tối đa AVENGER_MAX_RECIPIENTS đồng đội cùng team gần vị trí tử trận nhất còn sống nhận +1 cấp
   const isCaptain = victim.squadRole === 'captain';
+  const candidates: Array<{ ally: Unit; d2: number }> = [];
   for (const ally of units) {
-    if (!ally.alive || ally.id === victim.id || ally.team !== victim.team || ally.defId !== victim.defId) continue;
+    if (!ally.alive || ally.id === victim.id || ally.team !== victim.team) continue;
+    const dx = ally.x - victim.x;
+    const dy = ally.y - victim.y;
+    candidates.push({ ally, d2: dx * dx + dy * dy });
+  }
+  candidates.sort((a, b) => a.d2 - b.d2 || a.ally.id - b.ally.id);
+  const limit = Math.min(AVENGER_MAX_RECIPIENTS, candidates.length);
+  for (let i = 0; i < limit; i++) {
+    const { ally } = candidates[i];
     ally.avengerLevels = Math.min(MAX_BATTLE_LEVEL - 1, (ally.avengerLevels ?? 0) + 1);
     promoteUnit(ally);
     if (isCaptain) {

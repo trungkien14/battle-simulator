@@ -838,11 +838,13 @@ class Sim {
         this.dangerNowSec = nowSec;
         this.dangerScanTick = -1; // buộc quét lại ở lần hỏi đầu tick (castEvents vừa được lọc)
         const hasLiving = [false, false];
+        const teamHp = [0, 0];
         const checkBush = this.bushesEnabled && this.bushes.length > 0;
         for (const e of this.units) {
             if (!e.alive)
                 continue;
             hasLiving[e.team] = true;
+            teamHp[e.team] += Math.max(0, e.hp);
             if (e.defId === 'black_kyurem')
                 this.auraSources.push(e);
             e.bushId = checkBush ? (0, bush_1.findBushAt)(this.bushGrid, e.x, e.y) : undefined;
@@ -919,8 +921,9 @@ class Sim {
         // Giãn đội hình khi thiên thạch đang cảnh báo/sắp sinh (tactics.ts): 1 = bình thường (co cụm), tối đa SPREAD_MAX; tính 1 lần/tick cho cả hai đội
         (0, battleStats_1.flushStats)(this.units, null); // sát thương môi trường (thiên thạch...) trước các lượt: chỉ tính damageTaken
         const pace = (0, pacing_1.paceAt)(nowSec); // nhịp trận 3 hồi (B28 Bước 3): thuần hàm của nowSec, không rng
+        const underdog = [(0, pacing_1.underdogBonus)(teamHp[0], teamHp[1]), (0, pacing_1.underdogBonus)(teamHp[1], teamHp[0])];
         for (const pu of this.units)
-            pu.paceDmg = pace.damage * (0, battleLevel_1.levelDamageMult)(pu); // hồi 3 + cấp trận (Lv1..3), boostOutgoing đọc
+            pu.paceDmg = pace.damage * underdog[pu.team].damage * (0, battleLevel_1.levelDamageMult)(pu); // hồi 3 + bù yếu thế + cấp trận (Lv1..3), boostOutgoing đọc
         let statActor = null; // quân đang có lượt, để ghi công thay đổi máu cho đúng người (battleStats.ts)
         this.currentActor = null;
         const spread = (0, tactics_1.meteorSpreadFactor)(this.meteors, this.nextMeteorAt, nowSec);
@@ -943,11 +946,13 @@ class Sim {
             (0, battleStats_1.flushStats)(this.units, statActor);
             if (statActor) {
                 (0, battleLevel_1.tryVeteranLevelUp)(statActor, false);
-                statActor.paceDmg = pace.damage * (0, battleLevel_1.levelDamageMult)(statActor);
+                statActor.paceDmg = pace.damage * underdog[statActor.team].damage * (0, battleLevel_1.levelDamageMult)(statActor);
             }
             statActor = u;
             this.currentActor = u;
             u.timeFrozenUntil = undefined;
+            const uSpeed = pace.speed * underdog[u.team].speed;
+            const uRegen = pace.regen * underdog[u.team].regen;
             (0, passives_1.updatePassive)(u, nowSec); // passive theo thời gian (Slow Start của Regigigas)
             // Liên hoàn đấm Muda Muda của Dio:
             (0, dioMuda_1.updateDioMuda)(this, u, nowSec);
@@ -958,9 +963,9 @@ class Sim {
                 }
                 else {
                     // Đang đứng đấm: hồi chiêu, hồi máu, hồi mana vẫn chạy (trước đây `continue` làm Muda liên tục đóng băng mọi hồi chiêu và không bao giờ tung được chiêu)
-                    u.cd = Math.max(0, u.cd - dt * pace.speed * (0, battleLevel_1.levelAtkSpeedMult)(u));
+                    u.cd = Math.max(0, u.cd - dt * uSpeed * (0, battleLevel_1.levelAtkSpeedMult)(u));
                     if (u.skillCds) {
-                        const regenMult = pace.regen * (0, battleLevel_1.levelRegenMult)(u);
+                        const regenMult = uRegen * (0, battleLevel_1.levelRegenMult)(u);
                         for (const k in u.skillCds)
                             u.skillCds[k] = Math.max(0, u.skillCds[k] - dt * regenMult);
                     }
@@ -969,7 +974,7 @@ class Sim {
                         u.statHp = u.hp; // hồi tự nhiên không tính vào healingDone
                     }
                     if (u.maxMana > 0 && u.stats.manaRegen > 0 && u.mana < u.maxMana) {
-                        u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt * pace.regen * (0, battleLevel_1.levelRegenMult)(u));
+                        u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt * uRegen * (0, battleLevel_1.levelRegenMult)(u));
                     }
                     // Chiêu đủ mana + hết hồi (Time Stop, Road Roller) được phép ngắt Muda; chiêu tụ lực thì kết thúc Muda để vào luồng tụ lực
                     (0, skills_1.castReadySkills)(this, u, nowSec);
@@ -979,7 +984,7 @@ class Sim {
                         continue; // Đang đứng thi triển liên hoàn đấm
                 }
             }
-            u.cd = Math.max(0, u.cd - dt * pace.speed * (0, battleLevel_1.levelAtkSpeedMult)(u));
+            u.cd = Math.max(0, u.cd - dt * uSpeed * (0, battleLevel_1.levelAtkSpeedMult)(u));
             if (u.kyuremDrRemaining !== undefined) {
                 u.kyuremDrRemaining = u.kyuremDrRemaining > dt ? u.kyuremDrRemaining - dt : undefined;
             }
@@ -987,7 +992,7 @@ class Sim {
                 u.safeguardRemaining = u.safeguardRemaining > dt ? u.safeguardRemaining - dt : undefined;
             }
             if (u.skillCds) {
-                const regenMult = pace.regen * (0, battleLevel_1.levelRegenMult)(u);
+                const regenMult = uRegen * (0, battleLevel_1.levelRegenMult)(u);
                 for (const k in u.skillCds) {
                     u.skillCds[k] = Math.max(0, u.skillCds[k] - dt * regenMult);
                 }
@@ -1006,7 +1011,7 @@ class Sim {
                 }
                 u.effects = u.effects.filter((ef) => ef.duration > 0);
             }
-            speedMult *= pace.speed * (0, battleLevel_1.avengerMoveMult)(u, nowSec); // nhịp trận hồi 2 + báo thù khi Đội trưởng chết
+            speedMult *= uSpeed * (0, battleLevel_1.avengerMoveMult)(u, nowSec); // nhịp trận hồi 2 + bù yếu thế + báo thù khi Đội trưởng chết
             if (this.slowZones.length > 0)
                 speedMult *= (0, slowZone_1.slowZoneMult)(this.slowZones, u.x, u.y, nowSec); // hố thiên thạch: chạy chậm trong vùng (B27)
             // Hồi máu & hồi mana mỗi 5 giây
@@ -1015,7 +1020,7 @@ class Sim {
                 u.statHp = u.hp; // hồi tự nhiên không tính vào healingDone
             }
             if (u.maxMana > 0 && u.stats.manaRegen > 0 && u.mana < u.maxMana) {
-                u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt * pace.regen * (0, battleLevel_1.levelRegenMult)(u));
+                u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt * uRegen * (0, battleLevel_1.levelRegenMult)(u));
             }
             // Tiến hóa Mega (Charizard, Rayquaza): kích hoạt/bộc phát/gồng 2s, xem skills/megaEvolution.ts. Đang gồng thì không di chuyển, đánh hay tung chiêu
             if ((0, skills_1.updateMegaEvolution)(this, u, nowSec))

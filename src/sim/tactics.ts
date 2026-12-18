@@ -175,17 +175,17 @@ export const DEFEND_MIN_UNITS = 3;
  * B19: khóa 7s (trước 2.5s) để mắt người theo kịp ý đồ; trong lúc khóa chỉ đổi khi kế hoạch VỠ (`planBroken`: Pincer mất một cánh hoặc trung tâm, Blitzkrieg dải lối phá hết địch).
  */
 export const PLAN_EVAL_INTERVAL = 2.5;
-export const PLAN_LOCK_DURATION = 7;
+export const PLAN_LOCK_DURATION = 4;
 
 /** BLITZKRIEG: số dải Y; dải yếu nhất <= WEAK_RATIO x trung bình thì đột phá; MARGIN = trễ chống đổi sát ngưỡng; SCORE_MULT = hệ số điểm (< 1 = ưu tiên) cho địch trong dải lối phá. */
 export const BLITZKRIEG_Y_BANDS = 3;
-export const BLITZKRIEG_WEAK_RATIO = 0.65;
+export const BLITZKRIEG_WEAK_RATIO = 0.55;
 export const BLITZKRIEG_SWITCH_MARGIN = 0.10;
-export const BLITZKRIEG_SCORE_MULT = 0.85; // Giữ 0.85: ưu tiên dải yếu nhưng không bỏ qua địch sát mặt để chạy ngang sân
+export const BLITZKRIEG_SCORE_MULT = 0.9; // Giữ nhẹ: ưu tiên dải yếu nhưng không bỏ qua địch sát mặt để chạy ngang sân
 
 /** PINCER: trần trọng số bọc sườn của quân CÁNH; dàn đều khi dải mạnh nhất <= BALANCE_MAX_RATIO x dải yếu nhất và đủ quân tối thiểu. */
-export const PINCER_FLANK_MAX_MULT = 0.7;
-export const PINCER_FLANK_SPREAD = 135; // B17: biên độ giãn cánh khi ở kế hoạch Pincer (rộng hơn 75px thường để hai cánh khép rõ)
+export const PINCER_FLANK_MAX_MULT = 0.45;
+export const PINCER_FLANK_SPREAD = 90; // Biên độ giãn cánh vừa phải để hai cánh không tách quá xa trung tâm
 export const PINCER_BALANCE_MAX_RATIO = 1.20;
 export const PINCER_MIN_UNITS = 4;
 

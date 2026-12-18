@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AVENGER_CDR_PER_STACK = exports.LEVEL_ATK_SPEED_PER_STACK = exports.LEVEL_DMG_PER_STACK = exports.CAPTAIN_AVENGER_DURATION = exports.CAPTAIN_AVENGER_SPEED_BONUS = exports.BOUNTY_MANA = exports.BOUNTY_HEAL_FRAC = exports.BOUNTY_RADIUS = exports.VETERAN_HEAL_FRAC = exports.VETERAN_DMG_HP_MULT = exports.MAX_BATTLE_LEVEL = exports.ENABLE_BATTLE_LEVEL = void 0;
+exports.AVENGER_CDR_PER_STACK = exports.LEVEL_ATK_SPEED_PER_STACK = exports.LEVEL_DMG_PER_STACK = exports.CAPTAIN_AVENGER_DURATION = exports.CAPTAIN_AVENGER_SPEED_BONUS = exports.BOUNTY_MANA = exports.BOUNTY_HEAL_FRAC = exports.BOUNTY_RADIUS = exports.AVENGER_MAX_RECIPIENTS = exports.VETERAN_HEAL_FRAC = exports.VETERAN_DMG_HP_MULT = exports.MAX_BATTLE_LEVEL = exports.ENABLE_BATTLE_LEVEL = void 0;
 exports.resetBattleLevel = resetBattleLevel;
 exports.levelDamageMult = levelDamageMult;
 exports.levelAtkSpeedMult = levelAtkSpeedMult;
@@ -10,14 +10,15 @@ exports.tryVeteranLevelUp = tryVeteranLevelUp;
 exports.onUnitDeathEscalation = onUnitDeathEscalation;
 /**
  * Hệ thống Cấp độ trong trận (Lv1 -> Lv2 -> Lv3) kết hợp 2 đường đối trọng:
- *  - Chiến công (Veteran): hạ 1 địch hoặc gây sát thương >= 1.5x maxHp -> +1 cấp (tối đa 1 lần từ đường này), hồi 10% maxHp, gắn ấn Truy nã (Bounty).
- *  - Di sản (Avenger): mỗi đồng đội cùng (team, defId) chết -> đồng đội cùng loại còn sống +1 cấp; nếu Đội trưởng chết -> +15% tốc chạy 4s.
+ *  - Chiến công (Veteran): hạ 1 địch hoặc gây sát thương >= 1.5x maxHp -> +1 cấp (tối đa 1 lần từ đường này), gắn ấn Truy nã (Bounty); không hồi máu để tránh snowball.
+ *  - Di sản (Avenger): mỗi đồng đội tử trận -> tối đa AVENGER_MAX_RECIPIENTS (2) đồng đội cùng team gần nhất còn sống +1 cấp; nếu Đội trưởng chết -> +15% tốc chạy 4s.
  * Thuần hàm, không rng, không import Sim -> replay tất định 100%, không sửa u.stats nên không xung đột Mega/SlowStart/restartBattle.
  */
 exports.ENABLE_BATTLE_LEVEL = true;
 exports.MAX_BATTLE_LEVEL = 3;
 exports.VETERAN_DMG_HP_MULT = 1.5;
-exports.VETERAN_HEAL_FRAC = 0.1;
+exports.VETERAN_HEAL_FRAC = 0;
+exports.AVENGER_MAX_RECIPIENTS = 2;
 exports.BOUNTY_RADIUS = 120;
 exports.BOUNTY_HEAL_FRAC = 0.15;
 exports.BOUNTY_MANA = 20;
@@ -65,7 +66,7 @@ function tryVeteranLevelUp(u, gotKill = false) {
     u.veteranUsed = true;
     u.bounty = true;
     promoteUnit(u);
-    if (u.hp < u.maxHp) {
+    if (exports.VETERAN_HEAL_FRAC > 0 && u.hp < u.maxHp) {
         u.hp = Math.min(u.maxHp, u.hp + Math.max(1, Math.round(u.maxHp * exports.VETERAN_HEAL_FRAC)));
     }
 }
@@ -91,11 +92,20 @@ function onUnitDeathEscalation(victim, killer, units, nowSec) {
             }
         }
     }
-    // 2. Di sản đồng đội (Avenger): đồng đội cùng (team, defId) còn sống nhận +1 cấp
+    // 2. Di sản đồng đội (Avenger): tối đa AVENGER_MAX_RECIPIENTS đồng đội cùng team gần vị trí tử trận nhất còn sống nhận +1 cấp
     const isCaptain = victim.squadRole === 'captain';
+    const candidates = [];
     for (const ally of units) {
-        if (!ally.alive || ally.id === victim.id || ally.team !== victim.team || ally.defId !== victim.defId)
+        if (!ally.alive || ally.id === victim.id || ally.team !== victim.team)
             continue;
+        const dx = ally.x - victim.x;
+        const dy = ally.y - victim.y;
+        candidates.push({ ally, d2: dx * dx + dy * dy });
+    }
+    candidates.sort((a, b) => a.d2 - b.d2 || a.ally.id - b.ally.id);
+    const limit = Math.min(exports.AVENGER_MAX_RECIPIENTS, candidates.length);
+    for (let i = 0; i < limit; i++) {
+        const { ally } = candidates[i];
         ally.avengerLevels = Math.min(exports.MAX_BATTLE_LEVEL - 1, (ally.avengerLevels ?? 0) + 1);
         promoteUnit(ally);
         if (isCaptain) {

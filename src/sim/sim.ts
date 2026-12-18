@@ -50,7 +50,7 @@ import { DeathEvent, MeteorEvent, Obstacle, Phase, SkillCastEvent, Team, TimeSto
 import { getMeteorAvoidanceVector, tryMeteorSkillEvasion } from './meteorEvasion';
 import { ENABLE_SLOW_ZONE, SLOW_ZONE_LIFE, SLOW_ZONE_MAX, SLOW_ZONE_RADIUS_FRAC, slowZoneMult } from './slowZone';
 import type { SlowZone } from './slowZone';
-import { paceAt } from './pacing';
+import { paceAt, underdogBonus } from './pacing';
 import {
   avengerMoveMult,
   levelAtkSpeedMult,
@@ -878,10 +878,12 @@ export class Sim implements SkillHost {
     this.dangerNowSec = nowSec;
     this.dangerScanTick = -1; // buộc quét lại ở lần hỏi đầu tick (castEvents vừa được lọc)
     const hasLiving: [boolean, boolean] = [false, false];
+    const teamHp: [number, number] = [0, 0];
     const checkBush = this.bushesEnabled && this.bushes.length > 0;
     for (const e of this.units) {
       if (!e.alive) continue;
       hasLiving[e.team] = true;
+      teamHp[e.team] += Math.max(0, e.hp);
       if (e.defId === 'black_kyurem') this.auraSources.push(e);
       e.bushId = checkBush ? findBushAt(this.bushGrid, e.x, e.y) : undefined;
     }
@@ -955,7 +957,8 @@ export class Sim implements SkillHost {
     // Giãn đội hình khi thiên thạch đang cảnh báo/sắp sinh (tactics.ts): 1 = bình thường (co cụm), tối đa SPREAD_MAX; tính 1 lần/tick cho cả hai đội
     flushStats(this.units, null); // sát thương môi trường (thiên thạch...) trước các lượt: chỉ tính damageTaken
     const pace = paceAt(nowSec); // nhịp trận 3 hồi (B28 Bước 3): thuần hàm của nowSec, không rng
-    for (const pu of this.units) pu.paceDmg = pace.damage * levelDamageMult(pu); // hồi 3 + cấp trận (Lv1..3), boostOutgoing đọc
+    const underdog = [underdogBonus(teamHp[0], teamHp[1]), underdogBonus(teamHp[1], teamHp[0])] as const;
+    for (const pu of this.units) pu.paceDmg = pace.damage * underdog[pu.team].damage * levelDamageMult(pu); // hồi 3 + bù yếu thế + cấp trận (Lv1..3), boostOutgoing đọc
     let statActor: Unit | null = null; // quân đang có lượt, để ghi công thay đổi máu cho đúng người (battleStats.ts)
     this.currentActor = null;
     const spread = meteorSpreadFactor(this.meteors, this.nextMeteorAt, nowSec);
@@ -979,11 +982,13 @@ export class Sim implements SkillHost {
       flushStats(this.units, statActor);
       if (statActor) {
         tryVeteranLevelUp(statActor, false);
-        statActor.paceDmg = pace.damage * levelDamageMult(statActor);
+        statActor.paceDmg = pace.damage * underdog[statActor.team].damage * levelDamageMult(statActor);
       }
       statActor = u;
       this.currentActor = u;
       u.timeFrozenUntil = undefined;
+      const uSpeed = pace.speed * underdog[u.team].speed;
+      const uRegen = pace.regen * underdog[u.team].regen;
 
       updatePassive(u, nowSec); // passive theo thời gian (Slow Start của Regigigas)
 
@@ -995,9 +1000,9 @@ export class Sim implements SkillHost {
           endDioMuda(this, u, nowSec);
         } else {
           // Đang đứng đấm: hồi chiêu, hồi máu, hồi mana vẫn chạy (trước đây `continue` làm Muda liên tục đóng băng mọi hồi chiêu và không bao giờ tung được chiêu)
-          u.cd = Math.max(0, u.cd - dt * pace.speed * levelAtkSpeedMult(u));
+          u.cd = Math.max(0, u.cd - dt * uSpeed * levelAtkSpeedMult(u));
           if (u.skillCds) {
-            const regenMult = pace.regen * levelRegenMult(u);
+            const regenMult = uRegen * levelRegenMult(u);
             for (const k in u.skillCds) u.skillCds[k] = Math.max(0, u.skillCds[k] - dt * regenMult);
           }
           if (u.stats.hpRegen > 0 && u.hp < u.maxHp) {
@@ -1005,7 +1010,7 @@ export class Sim implements SkillHost {
             u.statHp = u.hp; // hồi tự nhiên không tính vào healingDone
           }
           if (u.maxMana > 0 && u.stats.manaRegen > 0 && u.mana < u.maxMana) {
-            u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt * pace.regen * levelRegenMult(u));
+            u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt * uRegen * levelRegenMult(u));
           }
           // Chiêu đủ mana + hết hồi (Time Stop, Road Roller) được phép ngắt Muda; chiêu tụ lực thì kết thúc Muda để vào luồng tụ lực
           castReadySkills(this, u, nowSec);
@@ -1013,7 +1018,7 @@ export class Sim implements SkillHost {
           else continue; // Đang đứng thi triển liên hoàn đấm
         }
       }
-      u.cd = Math.max(0, u.cd - dt * pace.speed * levelAtkSpeedMult(u));
+      u.cd = Math.max(0, u.cd - dt * uSpeed * levelAtkSpeedMult(u));
       if (u.kyuremDrRemaining !== undefined) {
         u.kyuremDrRemaining = u.kyuremDrRemaining > dt ? u.kyuremDrRemaining - dt : undefined;
       }
@@ -1021,7 +1026,7 @@ export class Sim implements SkillHost {
         u.safeguardRemaining = u.safeguardRemaining > dt ? u.safeguardRemaining - dt : undefined;
       }
       if (u.skillCds) {
-        const regenMult = pace.regen * levelRegenMult(u);
+        const regenMult = uRegen * levelRegenMult(u);
         for (const k in u.skillCds) {
           u.skillCds[k] = Math.max(0, u.skillCds[k] - dt * regenMult);
         }
@@ -1039,7 +1044,7 @@ export class Sim implements SkillHost {
         }
         u.effects = u.effects.filter((ef) => ef.duration > 0);
       }
-      speedMult *= pace.speed * avengerMoveMult(u, nowSec); // nhịp trận hồi 2 + báo thù khi Đội trưởng chết
+      speedMult *= uSpeed * avengerMoveMult(u, nowSec); // nhịp trận hồi 2 + bù yếu thế + báo thù khi Đội trưởng chết
       if (this.slowZones.length > 0) speedMult *= slowZoneMult(this.slowZones, u.x, u.y, nowSec); // hố thiên thạch: chạy chậm trong vùng (B27)
 
       // Hồi máu & hồi mana mỗi 5 giây
@@ -1048,7 +1053,7 @@ export class Sim implements SkillHost {
         u.statHp = u.hp; // hồi tự nhiên không tính vào healingDone
       }
       if (u.maxMana > 0 && u.stats.manaRegen > 0 && u.mana < u.maxMana) {
-        u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt * pace.regen * levelRegenMult(u));
+        u.mana = Math.min(u.maxMana, u.mana + (u.stats.manaRegen / 5) * dt * uRegen * levelRegenMult(u));
       }
 
       // Tiến hóa Mega (Charizard, Rayquaza): kích hoạt/bộc phát/gồng 2s, xem skills/megaEvolution.ts. Đang gồng thì không di chuyển, đánh hay tung chiêu

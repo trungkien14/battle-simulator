@@ -12,9 +12,38 @@ export const PACE_PHASE3_START = 55;
 /** Buff hồi 2 hết ở mốc này (mặc định = đầu hồi 3). */
 export const PACE_PHASE2_END_SEC = PACE_PHASE3_START;
 export const PACE_P2_SPEED_BONUS = 0.2;
-export const PACE_P2_REGEN_BONUS = 0.25;
+export const PACE_P2_REGEN_BONUS = 0; // Tắt tăng hồi mana/chiêu toàn sân ở Hồi 2 để tránh bên đông quân xả hồi máu/khiên hồi đầy máu
 export const PACE_P3_DAMAGE_PER_SEC = 0.02;
 export const PACE_P3_DAMAGE_MAX_BONUS = 0.8;
+
+/** Bù yếu thế (Underdog): kích hoạt khi tổng máu đội mình thấp hơn đối phương >= MIN_DEFICIT, tăng tuyến tính tới trần ở MAX_DEFICIT. */
+export const ENABLE_UNDERDOG_PACE = true;
+export const UNDERDOG_MIN_DEFICIT = 0.2;
+export const UNDERDOG_MAX_DEFICIT = 0.55;
+export const UNDERDOG_MAX_SPEED_BONUS = 0.18;
+export const UNDERDOG_MAX_REGEN_BONUS = 0.2;
+export const UNDERDOG_MAX_DMG_BONUS = 0.15;
+
+export interface UnderdogState {
+  speed: number;
+  regen: number;
+  damage: number;
+}
+
+const NO_UNDERDOG: UnderdogState = { speed: 1, regen: 1, damage: 1 };
+
+/** Hệ số bù cho đội đang thua thiệt tổng máu; thuần hàm, không rng. */
+export function underdogBonus(myTotalHp: number, enemyTotalHp: number): UnderdogState {
+  if (!ENABLE_UNDERDOG_PACE || myTotalHp <= 0 || enemyTotalHp <= 0) return NO_UNDERDOG;
+  const deficit = 1 - myTotalHp / enemyTotalHp;
+  if (deficit < UNDERDOG_MIN_DEFICIT) return NO_UNDERDOG;
+  const t = Math.min(1, (deficit - UNDERDOG_MIN_DEFICIT) / (UNDERDOG_MAX_DEFICIT - UNDERDOG_MIN_DEFICIT));
+  return {
+    speed: 1 + t * UNDERDOG_MAX_SPEED_BONUS,
+    regen: 1 + t * UNDERDOG_MAX_REGEN_BONUS,
+    damage: 1 + t * UNDERDOG_MAX_DMG_BONUS,
+  };
+}
 
 export interface PaceState {
   /** 1 | 2 | 3: hồi hiện tại (cho nhãn UI sau này). */
