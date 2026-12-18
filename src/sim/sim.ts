@@ -1697,6 +1697,7 @@ export class Sim implements SkillHost {
         bornAt: nowSec,
         solidAt: nowSec + 0.1,
         expireAt: nowSec + METEOR_ROCK_LIFE,
+        isMeteor: true,
       });
     }
 

@@ -83,6 +83,7 @@ export interface Obstacle {
   bornAt: number; // thời điểm bắt đầu cảnh báo (giây sim)
   solidAt: number; // từ lúc này mới cứng (chặn/đẩy quân); trước đó chỉ là vòng cảnh báo
   expireAt: number; // thời điểm biến mất
+  isMeteor?: boolean; // đá lõi thiên thạch rơi ở tâm hố (vẽ riêng cho khớp hố va chạm)
 }
 
 export interface MeteorEvent {

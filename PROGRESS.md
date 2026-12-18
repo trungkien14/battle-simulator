@@ -7,9 +7,11 @@
 4. Mỗi dòng Sổ việc: việc | vì sao | file/vị trí | ưu tiên.
 5. Kiến trúc/quyết định thiết kế -> CONTEXT.md, không ghi ở đây.
 
-## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 276
+## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 277
 
 ### A. Nợ KIỂM CHỨNG (làm trước khi thêm tính năng)
+- [A54] CHƯA KIỂM CHỨNG: `METEOR_GAP_INTERVAL_MIN_SCALE` 0.35 -> 0.3 (thiên thạch rơi nhanh hơn khi chênh quân lớn). Lưu ý: sàn `METEOR_GAP_INTERVAL_FLOOR` 2.2s vẫn chặn, nên hiệu quả rõ nhất đầu/giữa trận (~27-60s), cuối trận chênh tối đa gần như không đổi; muốn nhanh hơn nữa phải hạ sàn (đã nâng 1.2->2.2 cố ý vì Di sản). Cần: `npm run typecheck` + xem trận chênh lớn. | rủi ro thấp | `src/sim/constants.ts` | THẤP
+- [A53] CHƯA KIỂM CHỨNG: `METEOR_CROWD_DAMAGE_BONUS` 0.2 -> 0.25 (dame thiên thạch cộng thêm cho bên đông, tối đa +25% maxHp). Cần: `npm run typecheck` + xem 1 trận chênh quân lớn (vd 20v8) xem bên đông có chết quá nhanh không. Chưa đọc lại chỗ dùng hằng số trong `sim.ts` (`resolveMeteorImpact`), chỉ dựa mô tả trong comment. | rủi ro thấp (chỉ số liệu) | `src/sim/constants.ts` | THẤP
 - [A52] CHƯA KIỂM CHỨNG: Cresselia `attackRange` 110 -> 93.5 (-15%). Cần: `npm run typecheck` + xem 1 trận có Cresselia (93.5 vẫn >= MELEE_MAX_RANGE 55 nên vẫn orbit/kiting tầm xa; Psychic range 165 không đổi). | rủi ro thấp (chỉ số liệu) | `src/data/units.json` | THẤP
 - [A51] CHƯA KIỂM CHỨNG: siết điểm (Phiên 275) = đổi hằng số `SCORE_*` trong `battleStats.ts` (CURVE 1.5->2, W_DEALT 0.6, W_TAKEN 0.15, ALIVE_BONUS 1.5; trần 20 giữ). Cần: typecheck + xem bảng điểm 1 trận thật (MVP còn hợp lý, điểm quân thường thấp hơn trước). Lệnh: `npm run typecheck`. | rủi ro thấp (thuần hiển thị) | `src/sim/battleStats.ts` | THẤP
 
@@ -51,5 +53,6 @@
 - Phiên 274: Làm rõ icon dame/tank/hồi máu trong bảng thống kê (ô màu + chữ to hơn) và nới chiều cao bảng (A50).
 - Phiên 275: Siết chấm điểm (trần vẫn 20): mũ đường cong 2, trọng số dealt 0.6/taken 0.15, thưởng sống sót 1.5 (A51).
 - Phiên 276: Giảm tầm đánh thường Cresselia 110 -> 93.5 (-15%) trong `units.json` (A52).
+- Phiên 277: Tăng dame thiên thạch theo chênh quân: `METEOR_CROWD_DAMAGE_BONUS` 0.2 -> 0.25 (A53); thiên thạch rơi nhanh hơn khi chênh: `METEOR_GAP_INTERVAL_MIN_SCALE` 0.35 -> 0.3 (A54), cả hai trong `constants.ts`.
 ## Ghi chú kỹ thuật
 - Sát thương áp ngay trong tick nên thứ tự duyệt unit có ảnh hưởng nhỏ (deterministic theo id).

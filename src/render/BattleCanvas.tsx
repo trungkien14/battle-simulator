@@ -16,6 +16,13 @@ import { MeteorVfx } from './vfx/meteor';
 import { buildPlanLayer } from './planOverlay';
 import type { RenderSprite } from './sprites';
 import {
+  CRATER_ATLAS_BASE64,
+  CRATER_ATLAS_COLS,
+  CRATER_CELL_H,
+  CRATER_CELL_W,
+  CRATER_COUNT,
+} from './spriteData/craterSheets';
+import {
   ROCK_ATLAS_BASE64,
   ROCK_ATLAS_COLS,
   ROCK_ATLAS_ROWS,
@@ -195,6 +202,132 @@ const ROCK_CX = ROCK_CELL_W / 2; // tâm ngang sprite đá trong picture
 const ROCK_CY = ROCK_CELL_H * 0.58; // tâm dọc (hơi thấp để khớp chân đá)
 const ROCK_BASE_R = 16; // bán kính va chạm mà sprite gốc ứng với (scale = o.r / 16)
 const ROCK_DRAW_SCALE = 0.72; // thu gọn 64×48 về ~46×35 đơn vị thế giới cho vừa vòng va chạm r=16
+
+const METEOR_ROCK_SIZE = 44; // kích thước canvas pixel-art của tảng đá lõi thiên thạch
+const METEOR_ROCK_VARIANTS = 6;
+
+/**
+ * Dựng 6 biến thể đá lõi thiên thạch (cháy xém, viền tối, khe nham thạch cam-đỏ, bóng đổ khớp đáy hố)
+ * để đặt giữa hố va chạm thay cho đá địa hình thông thường.
+ */
+function buildMeteorRocks(): SkPicture[] {
+  const P = 2;
+  const half = METEOR_ROCK_SIZE / 2;
+  const gridR = 9; // ~18px bán kính gốc => đường kính ~38px
+  const tones = ['#1e1922', '#322a38', '#483d4f', '#61536a', '#7c6b86'];
+  const lava = ['#c2410c', '#ea580c', '#f97316', '#facc15'];
+
+  return Array.from({ length: METEOR_ROCK_VARIANTS }, (_, v) => {
+    const rec = Skia.PictureRecorder();
+    const canvas = rec.beginRecording(Skia.XYWHRect(0, 0, METEOR_ROCK_SIZE, METEOR_ROCK_SIZE));
+    const paint = Skia.Paint();
+    paint.setAntiAlias(false);
+    const r = (x: number, y: number, w: number, h: number, color: string) => {
+      paint.setColor(Skia.Color(color));
+      canvas.drawRect(Skia.XYWHRect(x, y, w, h), paint);
+    };
+
+    const rng = mulberry32(9100 + v * 131);
+    const ph1 = rng() * Math.PI * 2;
+    const ph2 = rng() * Math.PI * 2;
+    const crackAng = (rng() - 0.5) * 1.4;
+    const crackOff = (rng() - 0.5) * 2.2;
+
+    // Bóng tiếp xúc dưới đáy hố giúp tảng đá bám chắc vào mặt hố
+    for (let j = -gridR; j <= gridR + 1; j++) {
+      for (let i = -gridR - 1; i <= gridR + 1; i++) {
+        const sx = i / (gridR + 0.6);
+        const sy = (j - 2.6) / (gridR * 0.62);
+        if (sx * sx + sy * sy <= 1) {
+          r(half + i * P, half + j * P, P, P, 'rgba(0, 0, 0, 0.38)');
+        }
+      }
+    }
+
+    // Xác định hình khối đa giác gồ ghề của thiên thạch
+    const inside: boolean[][] = [];
+    for (let j = -gridR; j <= gridR; j++) {
+      const row: boolean[] = [];
+      for (let i = -gridR; i <= gridR; i++) {
+        const ang = Math.atan2(j, i);
+        const wobble = 0.84 + 0.14 * Math.sin(ang * 3 + ph1) + 0.09 * Math.cos(ang * 5 + ph2);
+        const nx = i / (gridR * wobble);
+        const ny = (j + 0.4) / (gridR * 0.86 * wobble);
+        row.push(nx * nx + ny * ny <= 1);
+      }
+      inside.push(row);
+    }
+
+    const isIn = (gi: number, gj: number) => {
+      const ri = gi + gridR;
+      const rj = gj + gridR;
+      return rj >= 0 && rj < inside.length && ri >= 0 && ri < inside[0].length && inside[rj][ri];
+    };
+
+    for (let j = -gridR; j <= gridR; j++) {
+      for (let i = -gridR; i <= gridR; i++) {
+        if (!isIn(i, j)) continue;
+        const isEdge = !isIn(i - 1, j) || !isIn(i + 1, j) || !isIn(i, j - 1) || !isIn(i, j + 1);
+        if (isEdge) {
+          r(half + i * P, half + j * P, P, P, '#120e16');
+          continue;
+        }
+
+        // Khe nứt nham thạch nóng chảy xuyên qua tảng đá
+        const rx = i * Math.cos(crackAng) - j * Math.sin(crackAng);
+        const ry = i * Math.sin(crackAng) + j * Math.cos(crackAng) - crackOff;
+        const wave = Math.sin(rx * 0.65 + v) * 0.9;
+        const distCrack = Math.abs(ry - wave);
+        if (distCrack < 0.85 && Math.abs(rx) < gridR * 0.68) {
+          const core = distCrack < 0.35 && Math.abs(rx) < gridR * 0.42;
+          r(half + i * P, half + j * P, P, P, core ? lava[3] : lava[2]);
+          continue;
+        }
+        if (distCrack < 1.55 && Math.abs(rx) < gridR * 0.72) {
+          r(half + i * P, half + j * P, P, P, lava[0]);
+          continue;
+        }
+
+        // Chiếu sáng từ trên-trái xuống khớp ánh sáng hố va chạm
+        const light = 0.52 - (i * 0.045 + j * 0.065) + (rng() - 0.5) * 0.12;
+        const tIdx = Math.min(tones.length - 1, Math.max(0, Math.floor(light * tones.length)));
+        r(half + i * P, half + j * P, P, P, tones[tIdx]);
+      }
+    }
+
+    return rec.finishRecordingAsPicture();
+  });
+}
+
+let _craterAtlasImg: ReturnType<typeof Skia.Image.MakeImageFromEncoded> | undefined;
+function getCraterAtlas() {
+  if (_craterAtlasImg !== undefined) return _craterAtlasImg;
+  try {
+    const data = Skia.Data.fromBase64(CRATER_ATLAS_BASE64);
+    _craterAtlasImg = Skia.Image.MakeImageFromEncoded(data);
+  } catch {
+    _craterAtlasImg = null;
+  }
+  return _craterAtlasImg;
+}
+
+/** Dựng các biến thể hố thiên thạch từ atlas `craterSheets.ts` thành SkPicture. */
+function buildCraters(): SkPicture[] | null {
+  const atlas = getCraterAtlas();
+  if (!atlas) return null;
+  return Array.from({ length: CRATER_COUNT }, (_, idx) => {
+    const col = idx % CRATER_ATLAS_COLS;
+    const row = Math.floor(idx / CRATER_ATLAS_COLS);
+    const rec = Skia.PictureRecorder();
+    const canvas = rec.beginRecording(Skia.XYWHRect(0, 0, CRATER_CELL_W, CRATER_CELL_H));
+    const src = Skia.XYWHRect(col * CRATER_CELL_W, row * CRATER_CELL_H, CRATER_CELL_W, CRATER_CELL_H);
+    const dst = Skia.XYWHRect(0, 0, CRATER_CELL_W, CRATER_CELL_H);
+    const paint = Skia.Paint();
+    paint.setAntiAlias(false);
+    canvas.drawImageRect(atlas, src, dst, paint);
+    return rec.finishRecordingAsPicture();
+  });
+}
 
 let _rockAtlasImg: ReturnType<typeof Skia.Image.MakeImageFromEncoded> | undefined;
 function getRockAtlas() {
@@ -470,6 +603,8 @@ export function BattleCanvas({ sim, width, height, scaleRef, camRef, camYRef, pi
     [terrainPic, sim.terrain.blobs.length]
   );
   const wall = useMemo(buildWall, []);
+  const craters = useMemo(buildCraters, []);
+  const meteorRocks = useMemo(buildMeteorRocks, []);
   const rocks = useMemo(() => buildRocks(rockColor), [rockColor]);
   const camX = camRef.current;
   const camY = camYRef.current;
@@ -503,16 +638,28 @@ export function BattleCanvas({ sim, width, height, scaleRef, camRef, camYRef, pi
             <Picture picture={terrainPic} />
           ))}
         {sim.wallActive && <Picture picture={wall} />}
-        {/* Vùng làm chậm của hố thiên thạch (B27): vòng tối + viền tím nhấp nháy, hiện dần 0.3s đầu, mờ dần 1s cuối; nằm dưới đá/quân */}
+        {/* Vùng làm chậm của hố thiên thạch (B27): hố va chạm ngẫu nhiên nằm dưới đá/quân */}
         {sim.slowZones.map((z) => {
           if (z.x + z.r < viewL || z.x - z.r > viewR) return null;
+          if (!craters) return null;
           const t = sim.tick / 30;
           const a = Math.min(1, Math.max(0, (t - z.bornAt) / 0.3)) * Math.min(1, Math.max(0, z.expireAt - t));
           if (a <= 0) return null;
+          const craterIdx = ((z.id * 2654435761) >>> 0) % craters.length;
+          const craterScale = (z.r * 2.05) / CRATER_CELL_W;
           return (
-            <Group key={`sz-${z.id}`} opacity={a}>
-              <Circle cx={z.x} cy={z.y} r={z.r} color="rgba(49, 46, 129, 0.32)" />
-              <Circle cx={z.x} cy={z.y} r={z.r} color="rgba(167, 139, 250, 0.9)" style="stroke" strokeWidth={1.5} opacity={0.55 + 0.25 * Math.sin(t * 4)} />
+            <Group
+              key={`sz-${z.id}`}
+              opacity={a}
+              transform={[
+                { translateX: z.x },
+                { translateY: z.y },
+                { scale: craterScale },
+                { translateX: -CRATER_CELL_W / 2 },
+                { translateY: -CRATER_CELL_H / 2 },
+              ]}
+            >
+              <Picture picture={craters[craterIdx]} />
             </Group>
           );
         })}
@@ -533,7 +680,29 @@ export function BattleCanvas({ sim, width, height, scaleRef, camRef, camYRef, pi
           }
           const fade = Math.min(1, Math.max(0, o.expireAt - t));
           const pop = Math.min(1, Math.max(0, (t - o.solidAt) / 0.25)); // nảy lên nhẹ khi vừa cứng
-          const k = (r / ROCK_BASE_R) * ROCK_DRAW_SCALE * (0.75 + 0.25 * (1 - (1 - pop) * (1 - pop)));
+          const popScale = 0.75 + 0.25 * (1 - (1 - pop) * (1 - pop));
+          if (o.isMeteor) {
+            const mIdx = ((o.id * 2654435761) >>> 0) % meteorRocks.length;
+            const mk = ((r * 2.2) / METEOR_ROCK_SIZE) * popScale;
+            const glowPulse = 0.14 + 0.06 * Math.sin(t * 5 + o.id);
+            return (
+              <Group key={`ob-${o.id}`} opacity={fade}>
+                <Circle cx={o.x} cy={o.y + 2} r={r * 1.25} color={`rgba(249, 115, 22, ${glowPulse})`} />
+                <Group
+                  transform={[
+                    { translateX: o.x },
+                    { translateY: o.y },
+                    { scale: mk },
+                    { translateX: -METEOR_ROCK_SIZE / 2 },
+                    { translateY: -METEOR_ROCK_SIZE / 2 },
+                  ]}
+                >
+                  <Picture picture={meteorRocks[mIdx]} />
+                </Group>
+              </Group>
+            );
+          }
+          const k = (r / ROCK_BASE_R) * ROCK_DRAW_SCALE * popScale;
           const shapeIdx = ((o.id * 2654435761) >>> 0) % rocks.length;
           return (
             <Group

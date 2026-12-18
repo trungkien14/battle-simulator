@@ -22,7 +22,7 @@ export const OBSTACLE_SIZE_MULT = 1.3;
  * Bản đầu: 104 - 2 * 20 = 64px; +1.5 tile (30px) rồi -0.3 tile (6px) => +1.2 tile = 88px.
  */
 export const METEOR_RADIUS = 64 + 1.2 * 20;
-export const METEOR_WARN_DURATION = 1.3; // Thời gian cảnh báo thiên thạch lao xuống (giây); trước là 1.8, nay nhanh hơn 0.5s
+export const METEOR_WARN_DURATION = 1.2; // Thời gian cảnh báo thiên thạch lao xuống (giây); trước là 1.8, rồi 1.3, Phiên 278: 1.2 (rơi nhanh thêm 0.1s)
 export const METEOR_EXPLODE_DURATION = 1.2; // Thời gian hiệu ứng vụ nổ và khói lửa sau khi va chạm (giây)
 export const METEOR_INTERVAL_MIN = 6.0; // Khoảng thời gian tối thiểu giữa các lần thiên thạch rơi (giây)
 export const METEOR_INTERVAL_VAR = 6.0; // Biến động ngẫu nhiên chu kỳ rơi (giây) -> chu kỳ thực 6..12s lúc mới vào trận
@@ -39,7 +39,7 @@ export const METEOR_START_SEC = 27; // Thiên thạch chỉ BẮT ĐẦU rơi t�
 export const METEOR_CROWD_SIDE_BONUS = 0.8; // Bonus xác suất TỐI ĐA cho BÊN ĐÔNG HƠN (nhiều quân sống hơn); bonus thực = 0.8 x |n0-n1|/(n0+n1): 10v9 ~ +4 điểm %, 2:1 ~ +27, 10v1 ~ +65 (bị trần METEOR_CROWD_SIDE_MAX_PROB chặn; chỉ áp nhánh nhắm theo quân 80%). Phiên 255: 0.4 -> 0.8 (trước đó 0.07 cố định)
 export const METEOR_CROWD_SIDE_MAX_PROB = 1; // Trần xác suất bên đông sau khi cộng thêm; Phiên 255: 0.95 -> 1 (bên đông có thể chắc chắn bị chọn ở nhánh nhắm theo quân 80%)
 
-export const METEOR_CROWD_DAMAGE_BONUS = 0.2; // Dame thiên thạch cộng thêm cho BÊN ĐÔNG HƠN, KHÔNG tính vào trần METEOR_DAMAGE: thêm = maxHp x 0.2 x |n0-n1|/(n0+n1) (10v9 ~ +1% maxHp, 2:1 ~ +6.7%, 10v1 ~ +16%, tối đa +20%); cộng vào sau trần rồi mới qua mitigate. Bên ít quân không bị cộng. Phiên 255
+export const METEOR_CROWD_DAMAGE_BONUS = 0.25; // Dame thiên thạch cộng thêm cho BÊN ĐÔNG HƠN, KHÔNG tính vào trần METEOR_DAMAGE: thêm = maxHp x 0.25 x |n0-n1|/(n0+n1) (10v9 ~ +1.3% maxHp, 2:1 ~ +8.3%, 10v1 ~ +20%, tối đa +25%; Phiên 277: 0.2 -> 0.25); cộng vào sau trần rồi mới qua mitigate. Bên ít quân không bị cộng. Phiên 255
 
 // ---- Phiên 256: thiên thạch chỉ rơi khi hai bên chênh quân đủ lớn; chênh càng nhiều càng dày và càng nhanh ----
 export const METEOR_GAP_MIN = 4; // Chênh quân sống |n0-n1| nhỏ hơn mốc này thì thiên thạch KHÔNG rơi (trừ ngoại lệ 1-3 vs 7-9 bên dưới); từ mốc này trở lên bắt đầu rơi
@@ -49,6 +49,6 @@ export const METEOR_GAP_SMALL_MAX = 3; // Ngoại lệ "123 với 789": bên ít
 export const METEOR_GAP_BIG_MIN = 7;
 export const METEOR_GAP_BIG_MAX = 9;
 export const METEOR_GAP_EXTRA_MAX = 2; // Chênh tối đa: mỗi đợt rơi thêm tối đa bấy nhiêu viên (giảm từ 3 -> 2 để đồng bộ với Di sản Lv1-3)
-export const METEOR_GAP_INTERVAL_MIN_SCALE = 0.35; // Chênh tối đa: chu kỳ giữa hai đợt nhân hệ số này (nhân tiếp với meteorIntervalScale theo thời gian trận)
+export const METEOR_GAP_INTERVAL_MIN_SCALE = 0.3; // Phiên 277: 0.35 -> 0.3. Chênh tối đa: chu kỳ giữa hai đợt nhân hệ số này (nhân tiếp với meteorIntervalScale theo thời gian trận)
 export const METEOR_GAP_INTERVAL_FLOOR = 2.2; // Sàn chu kỳ (giây) sau mọi hệ số (nâng từ 1.2 -> 2.2 khi kết hợp Di sản Lv1-3)
 export const METEOR_GAP_RECHECK_SEC = 2; // Lúc bị cổng chặn: lịch đợt kế luôn dời cách >= bấy nhiêu giây (> 1.5s để `meteorSpreadFactor` không giãn đội vô ích); cổng mở lại thì đợt đầu rơi trong <= bấy nhiêu giây

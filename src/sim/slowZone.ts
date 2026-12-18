@@ -19,8 +19,8 @@ export const ENABLE_SLOW_ZONE = true;
 export const SLOW_ZONE_LIFE = 12.5;
 /** Bán kính vùng = bán kính vụ nổ x hệ số này (hố nhỏ hơn vùng sát thương). */
 export const SLOW_ZONE_RADIUS_FRAC = 0.8;
-/** Tốc độ di chuyển bị giảm (0.35 = còn 65%). Nhiều vùng chồng nhau KHÔNG cộng dồn (lấy mức mạnh nhất). */
-export const SLOW_ZONE_SLOW = 0.35;
+/** Tốc độ di chuyển bị giảm (0.50 = còn 50%, tăng thêm 15% so với 0.35). Nhiều vùng chồng nhau KHÔNG cộng dồn (lấy mức mạnh nhất). */
+export const SLOW_ZONE_SLOW = 0.5;
 /** Tối đa số vùng cùng tồn tại; quá thì bỏ vùng cũ nhất (giữ chi phí duyệt mỗi quân/tick nhỏ). */
 export const SLOW_ZONE_MAX = 8;
 

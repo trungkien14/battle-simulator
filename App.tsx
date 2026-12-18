@@ -843,22 +843,6 @@ export default function App() {
             );
           })}
 
-          {/* Luôn mount lúc ended, ẩn bằng display:none khi hudHidden: mount bảng nặng ngay lúc bấm 👁 làm nút hiện trễ ~1s */}
-          {sim.phase === 'ended' && (
-            <View pointerEvents={hudHidden ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, hudHidden && s.hudGone]}>
-              <BattleStatsPanel
-                roster={sim.allUnits}
-                top={112}
-                maxHeight={Math.max(90, area.h - 112 - 48)}
-                maxWidth={Math.min(area.w - 24, 680)}
-                nameOf={(id) => defs.find((d) => d.id === id)?.name ?? id}
-                renderPortrait={(id, size) =>
-                  PORTRAITS[id] ? <Portrait id={id} size={size} radius={3} /> : <View style={{ width: size, height: size, borderRadius: 3, backgroundColor: '#475569' }} />
-                }
-              />
-            </View>
-          )}
-
           {sim.phase === 'ended' && (
             <View pointerEvents="none" style={s.banner}>
               <View
@@ -879,6 +863,23 @@ export default function App() {
                   {sim.winner === 0 ? 'XANH THẮNG' : sim.winner === 1 ? 'ĐỎ THẮNG' : 'HÒA'}
                 </Text>
               </View>
+            </View>
+          )}
+
+          {/* Luôn mount lúc ended, ẩn bằng display:none khi hudHidden: mount bảng nặng ngay lúc bấm 👁 làm nút hiện trễ ~1s. Vẽ sau banner để đè lên chữ thắng và phần lớn map */}
+          {sim.phase === 'ended' && (
+            <View pointerEvents={hudHidden ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, { zIndex: 30, elevation: 12 }, hudHidden && s.hudGone]}>
+              <BattleStatsPanel
+                roster={sim.allUnits}
+                winner={sim.winner}
+                top={52}
+                maxHeight={Math.max(200, area.h - 52 - 48)}
+                maxWidth={Math.min(area.w - 20, 880)}
+                nameOf={(id) => defs.find((d) => d.id === id)?.name ?? id}
+                renderPortrait={(id, size) =>
+                  PORTRAITS[id] ? <Portrait id={id} size={size} radius={3} /> : <View style={{ width: size, height: size, borderRadius: 3, backgroundColor: '#475569' }} />
+                }
+              />
             </View>
           )}
 
