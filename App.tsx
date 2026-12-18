@@ -843,17 +843,20 @@ export default function App() {
             );
           })}
 
-          {sim.phase === 'ended' && !hudHidden && (
-            <BattleStatsPanel
-              roster={sim.allUnits}
-              top={134}
-              maxHeight={Math.max(90, area.h - 134 - 58)}
-              maxWidth={Math.min(area.w - 24, 680)}
-              nameOf={(id) => defs.find((d) => d.id === id)?.name ?? id}
-              renderPortrait={(id, size) =>
-                PORTRAITS[id] ? <Portrait id={id} size={size} radius={3} /> : <View style={{ width: size, height: size, borderRadius: 3, backgroundColor: '#475569' }} />
-              }
-            />
+          {/* Luôn mount lúc ended, ẩn bằng display:none khi hudHidden: mount bảng nặng ngay lúc bấm 👁 làm nút hiện trễ ~1s */}
+          {sim.phase === 'ended' && (
+            <View pointerEvents={hudHidden ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, hudHidden && s.hudGone]}>
+              <BattleStatsPanel
+                roster={sim.allUnits}
+                top={112}
+                maxHeight={Math.max(90, area.h - 112 - 48)}
+                maxWidth={Math.min(area.w - 24, 680)}
+                nameOf={(id) => defs.find((d) => d.id === id)?.name ?? id}
+                renderPortrait={(id, size) =>
+                  PORTRAITS[id] ? <Portrait id={id} size={size} radius={3} /> : <View style={{ width: size, height: size, borderRadius: 3, backgroundColor: '#475569' }} />
+                }
+              />
+            </View>
           )}
 
           {sim.phase === 'ended' && (
@@ -1293,16 +1296,16 @@ const s = StyleSheet.create({
   miniSeg: { position: 'absolute', top: 0, bottom: 0, opacity: 0.9 },
   miniView: { position: 'absolute', top: -2, bottom: -2, borderWidth: 1.5, borderColor: '#f8fafc', borderRadius: 2 },
 
-  banner: { position: 'absolute', top: 76, left: 0, right: 0, alignItems: 'center' },
+  banner: { position: 'absolute', top: 72, left: 0, right: 0, alignItems: 'center' },
   bannerBox: {
     backgroundColor: 'rgba(15, 23, 42, 0.9)',
     borderWidth: 2,
     borderRadius: 14,
     paddingHorizontal: 20,
-    paddingVertical: 10,
+    paddingVertical: 4,
   },
   bannerText: {
-    fontSize: 24,
+    fontSize: 20,
     fontWeight: '900',
     letterSpacing: 3,
     textShadowColor: 'rgba(0,0,0,0.8)',

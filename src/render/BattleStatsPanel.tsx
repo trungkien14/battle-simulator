@@ -24,6 +24,7 @@ const TEAM_META: Record<Team, { label: string; color: string }> = {
   1: { label: 'ĐỎ', color: '#f87171' },
 };
 
+const TOP_N = 10; // mỗi đội chỉ hiện 10 quân điểm cao nhất (quân đã sắp theo điểm trong summarizeTeam)
 const fmt = (v: number) => (v >= 10000 ? `${Math.round(v / 1000)}k` : v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`);
 const pct = (f: number) => `${Math.round(f * 100)}%`;
 
@@ -31,7 +32,9 @@ function Bar({ icon, color, frac, value }: { icon: string; color: string; frac: 
   const w = frac > 0 ? Math.max(3, Math.round(frac * 100)) : 0;
   return (
     <View style={st.barRow}>
-      <Text style={st.barIcon}>{icon}</Text>
+      <View style={[st.iconChip, { backgroundColor: color }]}>
+        <Text style={st.barIcon}>{icon}</Text>
+      </View>
       <View style={st.track}>
         <View style={[st.fill, { width: `${w}%` as `${number}%`, backgroundColor: color }]} />
         <Text style={st.barText} numberOfLines={1}>
@@ -51,14 +54,21 @@ function TeamColumn({ stats, nameOf, renderPortrait }: { stats: TeamStats } & Pi
         {meta.label} · ⚔ {fmt(stats.totalDealt)}  🛡 {fmt(stats.totalTaken)}
         {showHeal ? `  ✚ ${fmt(stats.totalHealed)}` : ''}
       </Text>
-      {stats.rows.map((r: StatRow) => (
+      {stats.mvp && (
+        <Text style={st.mvpLine} numberOfLines={1}>
+          👑 MVP: {nameOf(stats.mvp.unit.defId)} · {stats.mvp.score}đ
+        </Text>
+      )}
+      {stats.rows.slice(0, TOP_N).map((r: StatRow) => (
         <View key={r.unit.id} style={[st.row, !r.unit.alive && { opacity: 0.6 }]}>
           <View style={st.who}>
             {renderPortrait(r.unit.defId, 22)}
             <Text style={st.name} numberOfLines={1}>
+              {r === stats.mvp ? '👑 ' : ''}
               {nameOf(r.unit.defId)}
               {r.unit.alive ? '' : ' ✝'}
             </Text>
+            <Text style={st.score}>{r.score}đ</Text>
           </View>
           <View style={st.bars}>
             <Bar icon="⚔" color="#f97316" frac={r.dealtShare} value={r.dealt} />
@@ -104,12 +114,15 @@ const st = StyleSheet.create({
   col: { flex: 1, gap: 4 },
   colTitle: { fontWeight: '900', fontSize: 11, letterSpacing: 0.5, marginBottom: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  who: { width: 74, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  who: { width: 100, flexDirection: 'row', alignItems: 'center', gap: 4 },
   name: { color: '#f1f5f9', fontWeight: '800', fontSize: 10.5, flexShrink: 1 },
+  score: { color: '#facc15', fontWeight: '900', fontSize: 9.5 },
+  mvpLine: { color: '#facc15', fontWeight: '900', fontSize: 10.5, marginBottom: 2 },
   bars: { flex: 1, gap: 2 },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  barIcon: { fontSize: 8, width: 12, textAlign: 'center' },
-  track: { flex: 1, height: 11, borderRadius: 3, backgroundColor: 'rgba(51, 65, 85, 0.8)', overflow: 'hidden', justifyContent: 'center' },
+  iconChip: { width: 18, height: 16, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
+  barIcon: { fontSize: 11, color: '#ffffff', fontWeight: '900', textAlign: 'center' },
+  track: { flex: 1, height: 16, borderRadius: 3, backgroundColor: 'rgba(51, 65, 85, 0.8)', overflow: 'hidden', justifyContent: 'center' },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, opacity: 0.85 },
-  barText: { color: '#f8fafc', fontSize: 8.5, fontWeight: '800', paddingHorizontal: 4 },
+  barText: { color: '#f8fafc', fontSize: 9.5, fontWeight: '800', paddingHorizontal: 4 },
 });
