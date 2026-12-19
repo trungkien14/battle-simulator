@@ -65,7 +65,7 @@ Chi tiết từng chiêu và nội tại xem `docs/units/` và `docs/passives.md
 - **Rút lui hồi phục:** máu dưới 30% thì rút về phía đồng đội, quay lại đánh khi máu ≥ 50% hoặc hết thời gian rút (không còn trạng thái nghỉ). Tanker và Pháp sư + Tanker (Lugia) không rút.
 - **Giãn đội hình** khi thiên thạch sắp rơi; **né chủ động** vùng nguy hiểm của chiêu thức.
 - **Di chuyển tầm xa:** orbit + kiting, giữ sát mép tầm đánh; cận chiến đi thẳng vào mục tiêu.
-- **Kế hoạch theo đội:** mỗi đội tại một thời điểm chỉ chạy một kế hoạch: **Blitzkrieg** (đột phá dải yếu nhất của địch) hoặc **Pincer** (gọng kìm bọc sườn, trung tâm giữ trục giữa). **Defend** (đội yếu thế) hiện mới là nhãn, chưa có luật đi riêng. Nút "Kế hoạch" trên UI vẽ mũi tên/dải yếu lên sân. Ngoài ra có AI mai phục trong bụi cỏ và pha tập hợp vào bụi đầu trận.
+- **Kế hoạch theo đội:** mỗi đội tại một thời điểm chỉ chạy một kế hoạch: **Blitzkrieg** (đột phá dải yếu nhất của địch) hoặc **Pincer** (gọng kìm bọc sườn, trung tâm giữ trục giữa). **Defend** (đội yếu thế, có cổ chai trong địa hình) cho quân lùi về điểm thủ rồi đứng chờ, địch vào gần thì giao tranh như thường; khi địch lọt vào vùng thủ mà ta vượt trội tại chỗ thì cả đội phản công 5 giây. Nút "Kế hoạch" trên UI vẽ mũi tên/dải yếu lên sân. Ngoài ra có AI mai phục trong bụi cỏ và pha tập hợp vào bụi đầu trận.
 - **Đội trưởng & Phẩm chất:** đầu trận mỗi nhóm cùng loại (≥ 2 quân) có 1 Đội trưởng (+15% máu tối đa), quân còn lại nhận 1 trong 4 phẩm chất (chỉ đổi chỉ số, theo seed nên replay vẫn tất định).
 
 ### Chiến trường

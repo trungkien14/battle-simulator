@@ -13,12 +13,30 @@ import type { Team, Unit, UnitClass } from './types';
 /** Hồi máu thụ động xảy ra ngoài lượt của ai (Lunar Aura của Cresselia): `auraHealer(người được hồi)` trả về người được ghi công, undefined = không ai. */
 export type AuraHealerLookup = (healed: Unit) => Unit | undefined;
 
+/** Cửa sổ ghi công hỗ trợ (giây sim): gây sát thương cho nạn nhân trong khoảng này trước khi nó chết bởi đồng đội thì được +1 assist. */
+export const ASSIST_WINDOW_SEC = 8;
+
+/**
+ * Ghi assist khi `victim` vừa chết bởi `killer`: mọi kẻ địch của nạn nhân đã gây sát thương trong ASSIST_WINDOW_SEC (trừ chính `killer`) được +1,
+ * mỗi người đúng 1 lần/kill (bảng `hitBy` chỉ giữ mốc gần nhất của từng người). Xong thì xóa `hitBy` của nạn nhân.
+ */
+function creditAssists(victim: Unit, killer: Unit, nowSec: number) {
+  const hitBy = victim.hitBy;
+  if (!hitBy) return;
+  for (const [attacker, hitAt] of hitBy) {
+    if (attacker !== killer && nowSec - hitAt <= ASSIST_WINDOW_SEC) attacker.assists = (attacker.assists ?? 0) + 1;
+  }
+  victim.hitBy = undefined;
+}
+
 /**
  * Dồn mọi thay đổi máu kể từ lần flush trước vào bộ đếm, ghi công cho `actor`, rồi đặt lại mốc `statHp`.
  * Sát thương được chặn ở phần máu còn lại (không tính overkill). Đồng đội/chính mình trừ máu (hồi sinh, phản đòn) chỉ tính `damageTaken`, không tính `damageDealt`.
+ * Sát thương lên địch còn sống được nhớ trong `hitBy` của nạn nhân; khi nạn nhân chết bởi một đồng đội của người đánh thì người đánh được +1 assist (xem `creditAssists`).
  * Chi phí O(số quân) mỗi lần gọi.
+ * `nowSec` (giây sim) BẮT BUỘC truyền khi có `actor` (dùng cho cửa sổ assist); lượt không có actor thì bỏ qua.
  */
-export function flushStats(units: Unit[], actor: Unit | null, auraHealer?: AuraHealerLookup) {
+export function flushStats(units: Unit[], actor: Unit | null, auraHealer?: AuraHealerLookup, nowSec = 0) {
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
     const prev = u.statHp;
@@ -29,7 +47,15 @@ export function flushStats(units: Unit[], actor: Unit | null, auraHealer?: AuraH
     if (cur < prev) {
       const lost = prev - cur;
       u.damageTaken = (u.damageTaken ?? 0) + lost;
-      if (actor && actor.team !== u.team) actor.damageDealt = (actor.damageDealt ?? 0) + lost;
+      if (actor && actor.team !== u.team) {
+        actor.damageDealt = (actor.damageDealt ?? 0) + lost;
+        if (cur === 0) {
+          actor.kills = (actor.kills ?? 0) + 1; // máu về 0 trong lượt của actor = actor hạ gục (prev > 0 nên không đếm lại quân đã chết)
+          creditAssists(u, actor, nowSec);
+        } else {
+          (u.hitBy ??= new Map()).set(actor, nowSec); // nhớ kẻ vừa đánh để ghi assist nếu đồng đội của nó kết liễu sau đó
+        }
+      }
     } else {
       const healer = actor ?? auraHealer?.(u);
       if (healer) healer.healingDone = (healer.healingDone ?? 0) + (cur - prev);
@@ -42,6 +68,8 @@ export interface StatRow {
   dealt: number;
   taken: number;
   healed: number;
+  kills: number;
+  assists: number;
   /** Phần trăm (0..1) so với tổng của CẢ ĐỘI quân đó; 0 khi tổng đội = 0. */
   dealtShare: number;
   takenShare: number;
@@ -58,6 +86,8 @@ export interface TeamStats {
   totalDealt: number;
   totalTaken: number;
   totalHealed: number;
+  totalKills: number;
+  totalAssists: number;
 }
 
 /**
@@ -107,10 +137,14 @@ export function summarizeTeam(roster: readonly Unit[], team: Team): TeamStats {
   let totalDealt = 0;
   let totalTaken = 0;
   let totalHealed = 0;
+  let totalKills = 0;
+  let totalAssists = 0;
   for (const u of members) {
     totalDealt += u.damageDealt ?? 0;
     totalTaken += u.damageTaken ?? 0;
     totalHealed += u.healingDone ?? 0;
+    totalKills += u.kills ?? 0;
+    totalAssists += u.assists ?? 0;
   }
   const share = (v: number, total: number) => (total > 0 ? v / total : 0);
   const n = members.length;
@@ -131,9 +165,9 @@ export function summarizeTeam(roster: readonly Unit[], team: Team): TeamStats {
         ? ((w.dealt * perf(dealtShare) + w.taken * perf(takenShare) + w.healed * perf(healedShare)) / wSum) * (SCORE_MAX - SCORE_ALIVE_BONUS)
         : 0;
     const score = Math.round(Math.min(SCORE_MAX, base + (unit.alive ? SCORE_ALIVE_BONUS : 0)) * 10) / 10;
-    return { unit, dealt, taken, healed, dealtShare, takenShare, healedShare, score };
+    return { unit, dealt, taken, healed, kills: unit.kills ?? 0, assists: unit.assists ?? 0, dealtShare, takenShare, healedShare, score };
   });
   rows.sort((a, b) => b.score - a.score || b.dealt - a.dealt || b.healed - a.healed || a.unit.id - b.unit.id);
   const mvp = rows.length > 0 && hasData ? rows[0] : undefined;
-  return { team, rows, mvp, totalDealt, totalTaken, totalHealed };
+  return { team, rows, mvp, totalDealt, totalTaken, totalHealed, totalKills, totalAssists };
 }

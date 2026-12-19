@@ -12,7 +12,8 @@ export type Kind = 'mountain' | 'water';
 export type Sym = 'mirror' | 'rot180';
 export type LayoutId =
   | 'river_center' | 'twin_rivers' | 'gorge' | 'plateau'
-  | 'diag_river' | 'central_lake' | 'plain' | 'ridges';
+  | 'diag_river' | 'central_lake' | 'plain' | 'ridges'
+  | 'three_lanes' | 'funnel' | 'two_gates' | 'pillars' | 'forest_path';
 
 export interface Circle { x: number; y: number; r: number; kind: Kind }
 export interface Bush { x: number; y: number; r: number; team: 0 | 1 }
@@ -31,6 +32,11 @@ export const LAYOUTS: { id: LayoutId; name: string; weight: number }[] = [
   { id: 'central_lake', name: 'Hồ Trung Tâm', weight: 1 },
   { id: 'plain', name: 'Đồng Bằng', weight: 0.4 },
   { id: 'ridges', name: 'Núi Chặn', weight: 1.2 },
+  { id: 'three_lanes', name: 'Ba Làn', weight: 1 },
+  { id: 'funnel', name: 'Phễu', weight: 1 },
+  { id: 'two_gates', name: 'Hai Cửa Ải', weight: 1 },
+  { id: 'pillars', name: 'Rừng Cột', weight: 1 },
+  { id: 'forest_path', name: 'Đường Rừng', weight: 1 },
 ];
 
 // ───────────────────────── RNG ─────────────────────────
@@ -296,6 +302,62 @@ function build(layout: LayoutId, rng: Rng): Built {
         chokes: [...gates, ...gates.map(k => ({ ...tf('mirror', k), w: k.w }))],
       };
     }
+    case 'three_lanes': { // 2 dãy núi ngang chia 3 làn, mỗi dãy 1 khe hẹp (lệch nhau theo xoay 180°)
+      const d = rng.range(70, 85) * SC, g = rng.range(150, 380) * (rng.chance(0.5) ? 1 : -1), gw = rng.range(100, 130);
+      const path = (t: number): P => ({ x: CX + t, y: CY - d });
+      const gate: Ford = { t: g, w: gw };
+      const wall = symmetrize('rot180', lineCircles(path, -500, 500, [gate], 'mountain', 26, 32, rng));
+      const c = chokesOf(path, [gate]);
+      return { terrain: wall, chokes: [...c, ...c.map(k => ({ ...tf('rot180', k), w: k.w }))], sym: 'rot180' };
+    }
+    case 'funnel': { // đồng hồ cát: cổ giữa hẹp, hai mép sân là lối vòng dài
+      const h = rng.range(55, 75), ex = rng.range(260, 320), ey = rng.range(140, 155) * SC;
+      const a: P = { x: CX + 24, y: CY - h - 28 }, b: P = { x: CX + ex, y: CY - ey };
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const path = (t: number): P => ({ x: a.x + ((b.x - a.x) * t) / len, y: a.y + ((b.y - a.y) * t) / len });
+      const arm = lineCircles(path, 0, len, [], 'mountain', 26, 32, rng);
+      const terrain = symmetrize('rot180', symmetrize('mirror', arm));
+      const w = CY - ey - 32 - Y_MIN, top = Y_MIN + (CY - ey - 32 - Y_MIN) / 2;
+      return {
+        terrain, sym: 'rot180',
+        chokes: [{ x: CX, y: CY, w: 2 * h },
+          { x: CX + ex, y: top, w }, { x: CX - ex, y: top, w },
+          { x: CX + ex, y: 2 * CY - top, w }, { x: CX - ex, y: 2 * CY - top, w }],
+      };
+    }
+    case 'two_gates': { // dãy núi dọc tâm, 1 cửa rộng + 1 cửa hẹp
+      const path = (t: number): P => ({ x: CX, y: CY + t });
+      const w1 = rng.range(135, 155), w2 = rng.range(70, 85);
+      const total = 2 * (HALF + 36), solid = total - w1 - w2;
+      const p2 = Math.min(rng.range(80, 95) * SC, solid - 160);
+      const p1 = (solid - p2) / 2 + rng.range(-5, 5);
+      const [first, second] = rng.chance(0.5) ? [w1, w2] : [w2, w1];
+      const tA = -(HALF + 36) + p1 + first / 2, tB = tA + first / 2 + p2 + second / 2;
+      const fords: Ford[] = [{ t: tA, w: first }, { t: tB, w: second }];
+      const wall = lineCircles(path, -HALF, HALF, fords, 'mountain', 32, 40, rng);
+      const keep: Circle[] = fords.map(f => ({ x: CX, y: CY + f.t, r: f.w / 2 + 60, kind: 'water' as Kind }));
+      const hills = scatter(rng, 'mirror', wall, pondFlags(rng, rng.int(1, 2) * K, 0.3), keep);
+      return { terrain: [...wall, ...hills], chokes: chokesOf(path, fords), sym: 'mirror' };
+    }
+    case 'pillars': { // 2 hàng cột đá so le mỗi bên, khe giữa cột ~50-60px
+      const pillars: Circle[] = [];
+      [rng.range(55, 85), rng.range(190, 230)].forEach((dx, row) => {
+        const pitch = 56 + rng.range(46, 58);
+        const n = Math.floor((Y_MAX - Y_MIN - 40) / pitch) + 1;
+        const y0 = Y_MIN + 20 + rng.range(0, 20) + ((row % 2) * pitch) / 2;
+        for (let i = 0; i < n; i++) {
+          const y = y0 + i * pitch + rng.range(-6, 6);
+          if (y < Y_MIN + 24 || y > Y_MAX - 24 || rng.chance(0.1)) continue; // 10% cột vắng => khe rộng bất ngờ
+          pillars.push({ x: CX - dx, y, r: rng.range(22, 28), kind: 'mountain' });
+        }
+      });
+      return { terrain: symmetrize('mirror', pillars), chokes: [], sym: 'mirror' };
+    }
+    case 'forest_path': { // giữa thoáng, mép trên/dưới là hành lang bụi cỏ (xem makeBushes)
+      const rock: Circle = { x: CX, y: CY, r: rng.range(34, 44), kind: 'mountain' };
+      const pond: Circle = { x: CX - rng.range(170, 240), y: CY + rng.range(-50, 50) * SC, r: rng.range(22, 30), kind: 'water' };
+      return { terrain: [rock, ...symmetrize('mirror', [pond])], chokes: [], sym: 'mirror' };
+    }
     default:
       return { terrain: [], chokes: [], sym: rndSym() };
   }
@@ -355,8 +417,28 @@ export function analyze(terrain: Circle[]) {
 }
 
 // ───────────────────────── Bụi cỏ (độc lập hai bên, thiên về chỗ phục kích) ─────────────────────────
-function makeBushes(rng: Rng, terrain: Circle[], chokes: Choke[], team: 0 | 1): Bush[] {
-  const target = rng.int(6, 9), out: Bush[] = [];
+// Hành lang bụi: 2 hàng (trên + dưới) kéo từ dải giữa ra phía sau, mỗi hàng 3-4 bụi
+function corridorBushes(rng: Rng, team: 0 | 1): Bush[] {
+  const out: Bush[] = [];
+  for (const top of [true, false]) {
+    let r = rng.range(40, 56);
+    let x = team === 0 ? STRIP_X0 - 12 - r : STRIP_X1 + 12 + r;
+    for (let i = 0, n = rng.int(3, 4); i < n; i++) {
+      const y = top ? 18 + r + rng.range(0, 20) : H - 18 - r - rng.range(0, 20);
+      out.push({ x, y, r, team });
+      const nr = rng.range(40, 56);
+      x += (team === 0 ? -1 : 1) * (r + nr + 14 + rng.range(0, 12));
+      r = nr;
+    }
+  }
+  return out;
+}
+
+function makeBushes(rng: Rng, terrain: Circle[], chokes: Choke[], team: 0 | 1, corridor = false): Bush[] {
+  const out: Bush[] = corridor
+    ? corridorBushes(rng, team).filter(b => !terrain.some(t => Math.hypot(t.x - b.x, t.y - b.y) < t.r + b.r + 2))
+    : [];
+  const target = Math.max(out.length, rng.int(6, 9));
   for (let tries = 0; tries < 1500 && out.length < target; tries++) {
     const r = rng.range(40, 56);
     const xlo = team === 0 ? 18 + r : STRIP_X1 + 12 + r;
@@ -420,7 +502,8 @@ export function generateMap(seed: number, force?: LayoutId, chaos = false): Game
     // sông uốn gắt làm bến bị "thắt": loại nếu bề rộng thực < 90% (tối đa 120) bề rộng danh nghĩa
     const opening = (k: Choke) => 2 * Math.min(...b.terrain.map(c => Math.hypot(c.x - k.x, c.y - k.y) - c.r));
     if (b.chokes.some(k => opening(k) < Math.min(k.w, 120) * 0.9)) continue;
-    const bushes = [...makeBushes(rng, b.terrain, b.chokes, 0), ...makeBushes(rng, b.terrain, b.chokes, 1)];
+    const cor = layout === 'forest_path';
+    const bushes = [...makeBushes(rng, b.terrain, b.chokes, 0, cor), ...makeBushes(rng, b.terrain, b.chokes, 1, cor)];
     if (bushes.filter(x => x.team === 0).length < 6 || bushes.filter(x => x.team === 1).length < 6) continue;
     return { seed, layout, sym: b.sym, terrain: b.terrain, bushes, chokes: b.chokes, blockedRatio: an.ratio };
   }

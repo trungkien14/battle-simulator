@@ -34,13 +34,20 @@ const WAYPOINT_ARRIVE = 50;
 /** Lúc đi vòng, né các địch KHÁC mục tiêu trong bán kính này. */
 const AVOID_RADIUS = 55;
 const AVOID_WEIGHT = 1.2;
+const ISOLATION_RADIUS_SQ = ISOLATION_RADIUS * ISOLATION_RADIUS;
+const CLUSTER_RADIUS_SQ = CLUSTER_RADIUS * CLUSTER_RADIUS;
+const AVOID_RADIUS_SQ = AVOID_RADIUS * AVOID_RADIUS;
+const clusterYScratch = [];
 /** Số đồng đội của `e` (cùng đội, còn sống) đang đứng trong ISOLATION_RADIUS, dừng đếm khi đạt `cap`. */
 function neighborCount(units, e, cap = ISOLATION_MAX_ALLIES) {
     let n = 0;
-    for (const o of units) {
+    for (let i = 0; i < units.length; i++) {
+        const o = units[i];
         if (o.id === e.id || !o.alive || o.team !== e.team)
             continue;
-        if (Math.hypot(o.x - e.x, o.y - e.y) < ISOLATION_RADIUS && ++n >= cap)
+        const dx = o.x - e.x;
+        const dy = o.y - e.y;
+        if (dx * dx + dy * dy < ISOLATION_RADIUS_SQ && ++n >= cap)
             break;
     }
     return n;
@@ -58,44 +65,53 @@ function assassinApproachDir(units, u, t, dist, reach) {
     const toT = { x: (t.x - u.x) / dist, y: (t.y - u.y) / dist };
     // Cụm địch quanh mục tiêu: tâm dọc (ey) và nửa bề rộng dọc (extent)
     let sumY = 0;
-    let cnt = 0;
-    for (const e of units) {
+    clusterYScratch.length = 0;
+    for (let i = 0; i < units.length; i++) {
+        const e = units[i];
         if (!e.alive || e.team === u.team)
             continue;
-        if (e.id === t.id || Math.hypot(e.x - t.x, e.y - t.y) <= CLUSTER_RADIUS) {
+        const dx = e.x - t.x;
+        const dy = e.y - t.y;
+        if (e.id === t.id || dx * dx + dy * dy <= CLUSTER_RADIUS_SQ) {
             sumY += e.y;
-            cnt++;
+            clusterYScratch.push(e.y);
         }
     }
+    const cnt = clusterYScratch.length;
     const ey = cnt > 0 ? sumY / cnt : t.y;
     let extent = 0;
-    for (const e of units) {
-        if (!e.alive || e.team === u.team)
-            continue;
-        if (e.id === t.id || Math.hypot(e.x - t.x, e.y - t.y) <= CLUSTER_RADIUS)
-            extent = Math.max(extent, Math.abs(e.y - ey));
+    for (let i = 0; i < cnt; i++) {
+        const diff = Math.abs(clusterYScratch[i] - ey);
+        if (diff > extent)
+            extent = diff;
     }
     // Bọc về phía MỤC TIÊU đang đứng so với tâm cụm (đánh vào mép cụm, không chui xuyên cụm); mục tiêu ở giữa cụm thì theo phía sát thủ đang đứng, gần thẳng hàng nữa thì theo chẵn/lẻ id
     const tSide = Math.abs(t.y - ey) >= 10 ? (t.y > ey ? 1 : -1) : 0;
     const side = tSide !== 0 ? tSide : Math.abs(u.y - ey) < 10 ? (u.id % 2 === 0 ? 1 : -1) : u.y > ey ? 1 : -1;
     const wy = (0, arena_1.clamp)(ey + side * (extent + FLANK_MARGIN), arena_1.ARENA_MIN_Y + u.size, arena_1.ARENA_MAX_Y - u.size);
     const wx = t.x + (t.x >= u.x ? 1 : -1) * BEHIND_X;
-    const dW = Math.hypot(wx - u.x, wy - u.y);
+    const wdx = wx - u.x;
+    const wdy = wy - u.y;
+    const dW = Math.sqrt(wdx * wdx + wdy * wdy);
     if (dist <= reach + COMMIT_PAD || dW <= WAYPOINT_ARRIVE)
         return toT;
-    let hx = (wx - u.x) / dW;
-    let hy = (wy - u.y) / dW;
+    let hx = wdx / dW;
+    let hy = wdy / dW;
     // Né các địch khác (không phải mục tiêu) đang chắn đường
-    for (const e of units) {
+    for (let i = 0; i < units.length; i++) {
+        const e = units[i];
         if (!e.alive || e.team === u.team || e.id === t.id)
             continue;
-        const d = Math.hypot(u.x - e.x, u.y - e.y);
-        if (d > 0.001 && d < AVOID_RADIUS) {
+        const ux = u.x - e.x;
+        const uy = u.y - e.y;
+        const d2 = ux * ux + uy * uy;
+        if (d2 > 0.000001 && d2 < AVOID_RADIUS_SQ) {
+            const d = Math.sqrt(d2);
             const push = (1 - d / AVOID_RADIUS) * AVOID_WEIGHT;
-            hx += ((u.x - e.x) / d) * push;
-            hy += ((u.y - e.y) / d) * push;
+            hx += (ux / d) * push;
+            hy += (uy / d) * push;
         }
     }
-    const len = Math.hypot(hx, hy) || 1;
+    const len = Math.sqrt(hx * hx + hy * hy) || 1;
     return { x: hx / len, y: hy / len };
 }

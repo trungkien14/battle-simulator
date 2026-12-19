@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DEFENSE_HALF_MARGIN = exports.DEFENSE_MIN_VERTICALITY = exports.DEFENSE_MIN_WALL = exports.DEFENSE_MAX_GAP = exports.DEFENSE_MIN_GAP = void 0;
+exports.DEFENSE_MAX_DIST_FROM_CENTER = exports.DEFENSE_HALF_MARGIN = exports.DEFENSE_MIN_VERTICALITY = exports.DEFENSE_MIN_WALL = exports.DEFENSE_MAX_GAP = exports.DEFENSE_MIN_GAP = void 0;
 exports.findChokes = findChokes;
 exports.pickDefensePoint = pickDefensePoint;
 exports.defensePoint = defensePoint;
@@ -108,11 +108,15 @@ function findChokes(blobs) {
     }
     return out;
 }
+/** Khoảng cách tối đa từ tâm sân (px) để coi là cổ chai tiền tuyến (tránh điểm thủ sát mép sân/góc nhà). */
+exports.DEFENSE_MAX_DIST_FROM_CENTER = 450;
 /** Cổ chai tốt nhất cho đội `team` trong nửa sân của nó (lố qua tâm tối đa DEFENSE_MARGIN); null = không có. */
 function pickDefensePoint(chokes, team) {
     let best = null;
     let bestScore = Infinity;
     for (const c of chokes) {
+        if (Math.abs(c.x - types_1.WORLD.wallX) > exports.DEFENSE_MAX_DIST_FROM_CENTER)
+            continue;
         const ownHalf = team === 0 ? c.x <= types_1.WORLD.wallX + exports.DEFENSE_HALF_MARGIN : c.x >= types_1.WORLD.wallX - exports.DEFENSE_HALF_MARGIN;
         if (!ownHalf)
             continue;

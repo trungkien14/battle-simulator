@@ -126,6 +126,8 @@ function TeamColumn({
                 {nameOf(r.unit.defId)}
                 {r.unit.alive ? '' : ' ✝'}
               </Text>
+              <Text style={[st.killText, r.kills > 0 && st.killTextOn]}>☠ {r.kills}</Text>
+              <Text style={[st.killText, r.assists > 0 && st.assistTextOn]}>🤝 {r.assists}</Text>
               <View style={[st.scoreBadge, isMvp && st.scoreBadgeMvp]}>
                 <Text style={[st.scoreText, isMvp && st.scoreTextMvp]}>{r.score}đ</Text>
               </View>
@@ -167,6 +169,8 @@ export function BattleStatsPanel({ roster, winner, top, maxHeight, maxWidth, nam
         {/* Thanh so sánh tổng lực Xanh vs Đỏ */}
         <View style={st.compareRow}>
           <CompareBar icon="⚔" label="Sát thương" leftVal={blue.totalDealt} rightVal={red.totalDealt} accent="#fb923c" />
+          <CompareBar icon="☠" label="Hạ gục" leftVal={blue.totalKills} rightVal={red.totalKills} accent="#facc15" />
+          <CompareBar icon="🤝" label="Hỗ trợ" leftVal={blue.totalAssists} rightVal={red.totalAssists} accent="#c084fc" />
           <CompareBar icon="🛡" label="Chống chịu" leftVal={blue.totalTaken} rightVal={red.totalTaken} accent="#38bdf8" />
           {(blue.totalHealed > 0 || red.totalHealed > 0) && (
             <CompareBar icon="✚" label="Hồi máu" leftVal={blue.totalHealed} rightVal={red.totalHealed} accent="#4ade80" />
@@ -289,6 +293,9 @@ const st = StyleSheet.create({
   },
   scoreBadgeMvp: { backgroundColor: 'rgba(250, 204, 21, 0.2)' },
   scoreText: { color: '#e2e8f0', fontWeight: '900', fontSize: 10.5 },
+  killText: { color: '#64748b', fontSize: 10.5, fontWeight: '800' },
+  killTextOn: { color: '#facc15' },
+  assistTextOn: { color: '#c084fc' },
   scoreTextMvp: { color: '#facc15' },
   barsRow: { flexDirection: 'row', gap: 5 },
   barTrack: {

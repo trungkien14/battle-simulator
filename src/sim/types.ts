@@ -191,6 +191,9 @@ export interface Unit {
   damageDealt?: number; // thống kê trận: tổng sát thương đã gây cho địch (không tính overkill)
   damageTaken?: number; // thống kê trận: tổng máu đã mất (kể cả thiên thạch/va đá)
   healingDone?: number; // thống kê trận: tổng máu đã hồi cho mình và đồng đội (hồi thực, không tính phần vượt maxHp)
+  kills?: number; // thống kê trận: số địch đã hạ gục (máu về 0 trong lượt của quân này; battleStats.ts `flushStats`); thiên thạch/va đá không ai được tính
+  assists?: number; // thống kê trận: số lần góp công vào kill (gây sát thương cho nạn nhân trong ASSIST_WINDOW_SEC trước khi nó chết bởi đồng đội, mình không phải người kết liễu; battleStats.ts `flushStats`)
+  hitBy?: Map<Unit, number>; // thống kê trận (trên NẠN NHÂN): kẻ địch đã gây sát thương -> mốc giây sim lần gần nhất; chỉ để tính assists, xóa khi nạn nhân chết/restartBattle
   paceDmg?: number; // B28 Bước 3: hệ số sát thương gây ra theo nhịp trận (pacing.ts), Sim.step đặt mỗi tick; boostOutgoing đọc. undefined = 1
   battleLevel?: 1 | 2 | 3; // Cấp trong trận (battleLevel.ts): 1 mặc định, tối đa 3 (từ Chiến công hoặc Di sản đồng đội)
   avengerLevels?: number; // Số tầng Di sản nhận được khi đồng đội cùng defId chết (0..2)

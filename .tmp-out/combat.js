@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DODGE_MAX = exports.DODGE_PER_MOVE_SPEED = exports.KYUREM_BASIC_DR_DURATION = exports.KYUREM_BASIC_DR = exports.KYUREM_CHARGE_SKILL_IDS = exports.KYUREM_CHARGE_TIME_REDUCTION = exports.KYUREM_CHARGE_DAMAGE_REDUCTION = exports.ROAD_ROLLER_DAMAGE_REDUCTION = exports.SAFEGUARD_DIO_BASIC_HIT_COST = exports.SAFEGUARD_BASIC_HIT_COST = exports.SAFEGUARD_SKILL_HIT_COST = exports.SAFEGUARD_DAMAGE_REDUCTION = exports.SAFEGUARD_CC_REDUCTION = void 0;
+exports.SACRED_SWORD_ASPD_MULT = exports.SACRED_SWORD_ATK_MULT = exports.DODGE_MAX = exports.DODGE_PER_MOVE_SPEED = exports.KYUREM_BASIC_DR_DURATION = exports.KYUREM_BASIC_DR = exports.KYUREM_CHARGE_SKILL_IDS = exports.KYUREM_CHARGE_TIME_REDUCTION = exports.KYUREM_CHARGE_DAMAGE_REDUCTION = exports.ROAD_ROLLER_DAMAGE_REDUCTION = exports.SAFEGUARD_DIO_BASIC_HIT_COST = exports.SAFEGUARD_BASIC_HIT_COST = exports.SAFEGUARD_SKILL_HIT_COST = exports.SAFEGUARD_DAMAGE_REDUCTION = exports.SAFEGUARD_CC_REDUCTION = void 0;
 exports.applyDebuff = applyDebuff;
 exports.mitigate = mitigate;
 exports.dodgeChance = dodgeChance;
@@ -10,6 +10,7 @@ exports.cutSkillVfx = cutSkillVfx;
 exports.blockedByProtect = blockedByProtect;
 exports.isImmune = isImmune;
 exports.isDragonDanceActive = isDragonDanceActive;
+exports.isSacredSwordActive = isSacredSwordActive;
 const constants_1 = require("./constants");
 const passives_1 = require("./passives");
 /** Safeguard (Cresselia): giảm 50% thời lượng và cường độ khống chế nhận vào. */
@@ -74,6 +75,8 @@ function mitigate(target, dmg, ignoreSafeguard = false, safeguardCost = exports.
             target.safeguardCharge = sgCharge;
         }
     }
+    if (out > 0)
+        (0, passives_1.onHitTakenPassive)(target);
     return out;
 }
 /** Mỗi 1 đơn vị tốc chạy cộng thêm bấy nhiêu tỷ lệ né (moveSpeed 40 -> 10%, 49 -> 12%, 100 -> 25%). */
@@ -163,4 +166,10 @@ function isImmune(e, nowSec) {
 /** Đang trong thời gian buff Long Vũ (Dragon Dance) chưa. Dùng để nhân công vật lý / tốc độ. */
 function isDragonDanceActive(u, nowSec) {
     return !!u.dragonDanceUntil && nowSec < u.dragonDanceUntil;
+}
+/** Đang trong thời gian cường hóa Sacred Sword (Keldeo) chưa. */
+exports.SACRED_SWORD_ATK_MULT = 1.3;
+exports.SACRED_SWORD_ASPD_MULT = 1.2;
+function isSacredSwordActive(u, nowSec) {
+    return !!u.sacredSwordUntil && nowSec < u.sacredSwordUntil;
 }

@@ -63,6 +63,9 @@ import {
   tryVeteranLevelUp,
 } from './battleLevel';
 import { findChokes, pickDefensePoint } from './defense';
+import type { Choke } from './defense';
+import { DEFEND_COUNTER_SEC, DEFEND_FRONT_HOLD_RADIUS, DEFEND_HOLD_RADIUS, defendCounterReady, defendHoldMode, defendRoleAnchor } from './defendHold';
+import { isFrontline } from './tactics';
 
 // Giữ nguyên đường import cũ của các file khác (App, BattleCanvas, ...): các hàm hình học sân nay nằm ở arena.ts.
 export { ARENA_MAX_Y, ARENA_MIN_Y, clampX, clampY };
@@ -241,18 +244,24 @@ export class Sim implements SkillHost {
   /** Kế hoạch tấn công theo ĐỘI (bộ chọn một kế hoạch/đội, xem tactics.ts `selectTeamPlan`). Tính lại đầu `step()` mỗi PLAN_EVAL_INTERVAL, khóa PLAN_LOCK_DURATION; reset ở `start()`. */
   private teamPlans: [TeamPlan, TeamPlan] = [NO_PLAN, NO_PLAN];
   /** B23 [2a]: cache đội nào có điểm thủ (cổ chai, defense.ts) trong địa hình hiện tại; chỉ tính lại khi `terrainVersion` đổi (findChokes O(N^2)). */
-  private chokeCache: { ver: number; has: [boolean, boolean] } = { ver: -1, has: [false, false] };
+  private chokeCache: { ver: number; pts: [Choke | null, Choke | null] } = { ver: -1, pts: [null, null] };
   private hasDefensePoint(tm: Team): boolean {
+    return this.defensePointOf(tm) !== null;
+  }
+  /** B23 [2b]: tọa độ điểm thủ của đội (cổ chai tốt nhất trong nửa sân của nó) hoặc null; dùng chung cache với `hasDefensePoint`. */
+  private defensePointOf(tm: Team): Choke | null {
     if (this.chokeCache.ver !== this.terrainVersion) {
       const chokes = findChokes(this.terrain.blobs);
-      this.chokeCache = { ver: this.terrainVersion, has: [pickDefensePoint(chokes, 0) !== null, pickDefensePoint(chokes, 1) !== null] };
+      this.chokeCache = { ver: this.terrainVersion, pts: [pickDefensePoint(chokes, 0), pickDefensePoint(chokes, 1)] };
     }
-    return this.chokeCache.has[tm];
+    return this.chokeCache.pts[tm];
   }
   /** Số đồng đội mỗi cánh trên/dưới của đội, chỉ có khi kế hoạch đội là 'pincer' (tính lại đầu mỗi `step()`, xem tactics.ts `pincerWings`); null = bọc sườn theo luật chẵn/lẻ id cũ. */
   private pincerWingCounts: [WingCount | null, WingCount | null] = [null, null];
   /** Mốc hết khóa sau khi kết thúc kế hoạch 'ambush' (chặn hai đội mai phục lặp lại vô hạn). Reset ở `start()`. */
   private ambushLockoutUntil: [number, number] = [0, 0];
+  /** B23 [2c]: mốc (giây sim) hết đợt PHẢN CÔNG của từng đội 'defend' (trong đợt quân bỏ giữ chỗ để tiến đánh). Trạng thái duy nhất của [2c], hàm quyết định `defendCounterReady` vẫn thuần. Reset ở `start()`. */
+  private defendCounterUntil: [number, number] = [0, 0];
   private byId = new Map<number, Unit>(); // tra nhanh unit theo id (dùng giữ mục tiêu)
   private currentActor: Unit | null = null; // quân đang hành động trong tick, để killUnit ghi nhận người kết liễu cho Chiến công/Bounty
   private roadToggle: Team = 0; // luân phiên đội khi tâm màn hình nằm trên dải đường giữa
@@ -300,7 +309,7 @@ export class Sim implements SkillHost {
   }
 
   private refreshBushes() {
-    this.bushesAll = this.bushesEnabled ? generateRandomBushes(this.bushRng) : [];
+    this.bushesAll = this.bushesEnabled ? generateRandomBushes(this.bushRng, this.terrain.id === 'forest_path') : [];
     this.applyBushFilter();
   }
 
@@ -687,6 +696,7 @@ export class Sim implements SkillHost {
     this.teamPlans = [NO_PLAN, NO_PLAN];
     this.pincerWingCounts = [null, null];
     this.ambushLockoutUntil = [0, 0];
+    this.defendCounterUntil = [0, 0];
     for (const u of this.units) u.ambushBushId = undefined;
     this.obstacles = this.terrainObstacles.slice(); // đá cũ bị xóa nhưng địa hình giữ nguyên
     this.terrainNav?.routes.clear();
@@ -758,6 +768,9 @@ export class Sim implements SkillHost {
       u.damageDealt = 0;
       u.damageTaken = 0;
       u.healingDone = 0;
+      u.kills = 0;
+      u.assists = 0;
+      u.hitBy = undefined;
       u.safeguardRemaining = undefined;
       u.safeguardCharge = undefined;
       if (u.baseStats) {
@@ -928,6 +941,10 @@ export class Sim implements SkillHost {
       } else if (prevKind === 'ambush') {
         clearAmbushPins(tm, this.units);
       }
+      if (this.teamPlans[tm].kind === 'defend' && nowSec >= this.defendCounterUntil[tm]) {
+        const counterPt = this.defensePointOf(tm); // phản công [2c]: địch lọt vào vùng thủ mà ta vượt trội tại chỗ thì cả đội xuất kích DEFEND_COUNTER_SEC giây
+        if (counterPt && defendCounterReady(tm, counterPt, this.units)) this.defendCounterUntil[tm] = nowSec + DEFEND_COUNTER_SEC;
+      }
       this.pincerWingCounts[tm] = this.teamPlans[tm].kind === 'pincer' ? pincerWings(tm, this.units) : null; // gọng kìm: đếm đồng đội mỗi cánh MỖI tick (trạng thái hiện tại, không rng)
     }
 
@@ -995,7 +1012,7 @@ export class Sim implements SkillHost {
       }
       u.isTimeFrozen = false;
       // Thống kê: dồn thay đổi máu của lượt trước cho quân trước đó, rồi chuyển lượt sang u (quân đóng băng ở trên không có lượt nên không vào đây)
-      flushStats(this.units, statActor);
+      flushStats(this.units, statActor, undefined, nowSec);
       if (statActor) {
         tryVeteranLevelUp(statActor, false);
         statActor.paceDmg = pace.damage * underdog[statActor.team].damage * levelDamageMult(statActor);
@@ -1290,6 +1307,33 @@ export class Sim implements SkillHost {
         // Đòn đánh thường: xem basicAttack.ts
         if (u.cd <= 0) performBasicAttack(this, u, t, nowSec);
       } else {
+        // Thế thủ (B23 [2b], defendHold.ts): đội ở kế hoạch 'defend' mà địch còn xa thì lùi/đi về điểm thủ (cổ chai) rồi đứng chờ; địch vào gần thì rơi xuống luật tiến quân cũ. Cùng kiểm thiên thạch/danger như các nhánh di chuyển khác.
+        // Nếu mục tiêu đã lọt qua sau điểm thủ (địch đi đường vòng/bọc hậu), thôi giữ cổ chai để quay lại đánh trả.
+        const rawDefendPt = this.teamPlans[u.team].kind === 'defend' && nowSec >= this.defendCounterUntil[u.team] ? this.defensePointOf(u.team) : null;
+        const chokeBreached = rawDefendPt && (u.team === 0 ? t.x < rawDefendPt.x - 10 : t.x > rawDefendPt.x + 10);
+        const defendPt0 = rawDefendPt && !chokeBreached ? rawDefendPt : null;
+        // Tiền tuyến giữ cửa cổ chai, hậu tuyến lùi sau cổ chai (né địa hình/đá cứng, defendHold.ts)
+        const roleAnchor = defendPt0 ? defendRoleAnchor(u, defendPt0, this.obstacles, nowSec) : null;
+        const defendPt = roleAnchor ? { x: clampX(roleAnchor.x, u.size), y: clampY(roleAnchor.y, u.size) } : defendPt0;
+        if (defendPt) {
+          const holdRadius = isFrontline(u) ? DEFEND_FRONT_HOLD_RADIUS : DEFEND_HOLD_RADIUS;
+          const holdMode = defendHoldMode(u.x, u.y, defendPt, dist, reach, holdRadius);
+          if (holdMode === 'stay') continue;
+          if (holdMode === 'go') {
+            const hdx = defendPt.x - u.x;
+            const hdy = defendPt.y - u.y;
+            const hd = Math.hypot(hdx, hdy) || 0.0001;
+            const hNav = this.terrainNav ? navSteer(this.terrainNav, u.id, u.x, u.y, defendPt.x, defendPt.y, this.tick) : null;
+            const hStep = Math.min(u.stats.moveSpeed * speedMult * dt, hd);
+            const hnx = clampX(u.x + (hNav ? hNav.x : hdx / hd) * hStep, u.size);
+            const hny = clampY(u.y + (hNav ? hNav.y : hdy / hd) * hStep, u.size);
+            if (!entersMeteorZone(hnx, hny, u.size, this.meteors, nowSec) && (!this.dangerActive || isImmune(u, nowSec) || !entersDangerZone(u, hnx, hny, this.castEvents, nowSec))) {
+              u.x = hnx;
+              u.y = hny;
+            }
+            continue;
+          }
+        }
         // Ally Spacing (Flocking separation): giữ khoảng cách cá nhân với đồng đội, tản hai cánh bao vây địch
         let spX = 0;
         let spY = 0;
@@ -1424,7 +1468,7 @@ export class Sim implements SkillHost {
       }
     }
 
-    flushStats(this.units, statActor); // lượt của quân cuối
+    flushStats(this.units, statActor, undefined, nowSec); // lượt của quân cuối
     if (statActor) tryVeteranLevelUp(statActor, false);
     this.currentActor = null;
     this.separate();

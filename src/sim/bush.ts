@@ -13,8 +13,8 @@ const BUSH_GRID_COLS = Math.ceil(WORLD.w / BUSH_GRID_CELL);
 const BUSH_GRID_ROWS = Math.ceil(WORLD.h / BUSH_GRID_CELL);
 
 /** Số cụm bụi tối thiểu và tối đa trên MỖI bên sân (random độc lập hai bên). */
-export const BUSH_MIN_COUNT = 4;
-export const BUSH_MAX_COUNT = 6;
+export const BUSH_MIN_COUNT = 5;
+export const BUSH_MAX_COUNT = 7;
 /** Nhân số cụm theo diện tích sân so với khung nhìn gốc (360): sân cao hơn thì nhiều bụi hơn để mật độ không loãng. Không đổi số lần gọi rng. */
 const BUSH_AREA_SCALE = WORLD.h / WORLD.viewH;
 
@@ -43,22 +43,45 @@ const ROAD_L = WORLD.wallX - WORLD.wallW / 2;
 const ROAD_R = WORLD.wallX + WORLD.wallW / 2;
 
 /**
- * Sinh ngẫu nhiên `BUSH_MIN_COUNT`–`BUSH_MAX_COUNT` (4–6) cụm bụi cho MỖI bên sân (không đối xứng), tránh đè đường giữa và các bụi khác.
+ * Sinh ngẫu nhiên `BUSH_MIN_COUNT`–`BUSH_MAX_COUNT` (5–7, rồi nhân `BUSH_AREA_SCALE`) cụm bụi cho MỖI bên sân (không đối xứng), tránh đè đường giữa và các bụi khác.
+ * Khi `corridor = true` (bố cục `forest_path`), ưu tiên đặt 2 hàng bụi (trên + dưới) kéo từ dải giữa ra phía sau.
  * Hàm thuần: nhận RNG riêng từ Sim để không làm lệch chuỗi RNG chính của trận đấu.
  */
-export function generateRandomBushes(rng: () => number): Bush[] {
+export function generateRandomBushes(rng: () => number, corridor = false): Bush[] {
   if (!ENABLE_BUSH) return [];
   const result: Bush[] = [];
   let nextId = 1;
   const minYBase = BUSH_EDGE_MARGIN;
   const maxYBase = WORLD.h - BUSH_EDGE_MARGIN;
 
-  for (const [boundL, boundR] of [
-    [BUSH_EDGE_MARGIN, ROAD_L - BUSH_ROAD_MARGIN],
-    [ROAD_R + BUSH_ROAD_MARGIN, WORLD.w - BUSH_EDGE_MARGIN],
-  ] as const) {
-    const targetCount = Math.round((BUSH_MIN_COUNT + Math.floor(rng() * (BUSH_MAX_COUNT - BUSH_MIN_COUNT + 1))) * BUSH_AREA_SCALE);
+  for (const [teamIdx, [boundL, boundR]] of (
+    [
+      [BUSH_EDGE_MARGIN, ROAD_L - BUSH_ROAD_MARGIN],
+      [ROAD_R + BUSH_ROAD_MARGIN, WORLD.w - BUSH_EDGE_MARGIN],
+    ] as const
+  ).entries()) {
     let placed = 0;
+    if (corridor) {
+      for (const top of [true, false]) {
+        let r = Math.round(BUSH_RADIUS_MIN + rng() * (BUSH_RADIUS_MAX - BUSH_RADIUS_MIN));
+        let x = teamIdx === 0 ? ROAD_L - BUSH_ROAD_MARGIN - r : ROAD_R + BUSH_ROAD_MARGIN + r;
+        const n = 3 + Math.floor(rng() * 2);
+        for (let i = 0; i < n; i++) {
+          const y = Math.round(top ? minYBase + r + rng() * 20 : maxYBase - r - rng() * 20);
+          if (x - r >= boundL && x + r <= boundR) {
+            result.push({ id: nextId++, x: Math.round(x), y, r });
+            placed++;
+          }
+          const nr = Math.round(BUSH_RADIUS_MIN + rng() * (BUSH_RADIUS_MAX - BUSH_RADIUS_MIN));
+          x += (teamIdx === 0 ? -1 : 1) * (r + nr + BUSH_MIN_GAP + rng() * 12);
+          r = nr;
+        }
+      }
+    }
+    const targetCount = Math.max(
+      placed,
+      Math.round((BUSH_MIN_COUNT + Math.floor(rng() * (BUSH_MAX_COUNT - BUSH_MIN_COUNT + 1))) * BUSH_AREA_SCALE),
+    );
 
     for (let attempt = 0; attempt < BUSH_MAX_ATTEMPTS && placed < targetCount; attempt++) {
       const r = Math.round(BUSH_RADIUS_MIN + rng() * (BUSH_RADIUS_MAX - BUSH_RADIUS_MIN));

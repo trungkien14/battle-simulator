@@ -107,11 +107,15 @@ export function findChokes(blobs: readonly TerrainBlob[]): Choke[] {
   return out;
 }
 
+/** Khoảng cách tối đa từ tâm sân (px) để coi là cổ chai tiền tuyến (tránh điểm thủ sát mép sân/góc nhà). */
+export const DEFENSE_MAX_DIST_FROM_CENTER = 450;
+
 /** Cổ chai tốt nhất cho đội `team` trong nửa sân của nó (lố qua tâm tối đa DEFENSE_MARGIN); null = không có. */
 export function pickDefensePoint(chokes: readonly Choke[], team: 0 | 1): Choke | null {
   let best: Choke | null = null;
   let bestScore = Infinity;
   for (const c of chokes) {
+    if (Math.abs(c.x - WORLD.wallX) > DEFENSE_MAX_DIST_FROM_CENTER) continue;
     const ownHalf = team === 0 ? c.x <= WORLD.wallX + DEFENSE_HALF_MARGIN : c.x >= WORLD.wallX - DEFENSE_HALF_MARGIN;
     if (!ownHalf) continue;
     const score = c.gap + CENTER_WEIGHT * Math.abs(c.x - WORLD.wallX);

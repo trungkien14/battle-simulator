@@ -159,13 +159,13 @@ export const ENABLE_AMBUSH = true;
 export const ENABLE_CHAIN_CC = true;
 
 /**
- * DEFEND (B23 [2a], CHỈ CHỌN KẾ HOẠCH + NHÃN, chưa đổi cách đi; lùi-giữ-phản công là [2b]/[2c]): đội YẾU thế (sức mạnh = tổng máu x tổng dps xấp xỉ, mình / địch <= DEFEND_ENTER_RATIO) và có điểm thủ (cổ chai, defense.ts)
+ * DEFEND (B23 [2a], chọn kế hoạch; lùi-giữ [2b] và phản công cục bộ [2c] nằm ở defendHold.ts): đội YẾU thế (sức mạnh = tổng máu x tổng dps xấp xỉ, mình / địch <= DEFEND_ENTER_RATIO) và có điểm thủ (cổ chai, defense.ts)
  * và đã qua pha tập hợp thì vào 'defend'; ở lại tới khi tỉ lệ >= DEFEND_EXIT_RATIO (trễ chống rung; `planBroken` cho phép thoát sớm khi đạt ngưỡng này). Ưu tiên: BLITZKRIEG > AMBUSH > DEFEND > PINCER.
  * Chỉ bên yếu mới thủ (hòa thì không ai thủ). dps xấp xỉ mỗi quân = (công vật lý + công phép) x tốc đánh (chưa tính chiêu/crit). Chỉnh cân bằng = sửa hằng số DEFEND_*; tắt = ENABLE_DEFEND = false.
- * DEFEND_OVERRIDES_PINCER = false (tạm): 'defend' CHƯA có hành vi riêng ([2b]) nên KHÔNG được chặn PINCER (thế thì đội yếu mất gọng kìm mà không được gì); khi đó 'defend' chỉ lấp chỗ 'none' sau khi PINCER không đủ điều kiện. Làm xong [2b] thì đặt true để đúng ưu tiên B23 (BLITZKRIEG > AMBUSH > DEFEND > PINCER).
+ * DEFEND_OVERRIDES_PINCER = true (Phiên 294): 'defend' đã có hành vi riêng (lùi-giữ [2b] + phản công cục bộ [2c] trong defendHold.ts) nên được chặn PINCER, đúng ưu tiên B23 (BLITZKRIEG > AMBUSH > DEFEND > PINCER). Hoàn tác: đặt false để 'defend' chỉ lấp chỗ 'none' sau khi PINCER không đủ điều kiện.
  */
 export const ENABLE_DEFEND = true;
-export const DEFEND_OVERRIDES_PINCER = false;
+export const DEFEND_OVERRIDES_PINCER = true;
 export const DEFEND_ENTER_RATIO = 0.75;
 export const DEFEND_EXIT_RATIO = 0.95;
 export const DEFEND_MIN_UNITS = 3;
@@ -319,6 +319,8 @@ function evaluatePlan(team: number, units: Unit[], current: TeamPlan, bushes: re
   }
   const avg = total / populated;
   const ratio = avg > 0 ? strength[weakest] / avg : 1;
+  if (canAmbush(team, units, bushes, nowSec, ambushLockoutUntil)) return { kind: 'ambush', band: -1 };
+  if (DEFEND_OVERRIDES_PINCER && wantsDefend(team, units, current, defendAvailable)) return DEFEND_CHOICE; // B23: đội yếu có cổ chai ưu tiên giữ thế thủ, không bị Blitzkrieg kéo lao ra khỏi cổ chai
   if (ENABLE_BLITZKRIEG) {
     // Trễ: đang đột phá thì khó bỏ (ngưỡng nới), đang gọng kìm thì khó chuyển sang đột phá (ngưỡng siết); chưa có kế hoạch thì dùng đúng ngưỡng
     const limit =
@@ -334,8 +336,6 @@ function evaluatePlan(team: number, units: Unit[], current: TeamPlan, bushes: re
       return { kind: 'blitzkrieg', band: keep ? current.band : weakest };
     }
   }
-  if (canAmbush(team, units, bushes, nowSec, ambushLockoutUntil)) return { kind: 'ambush', band: -1 };
-  if (DEFEND_OVERRIDES_PINCER && wantsDefend(team, units, current, defendAvailable)) return DEFEND_CHOICE; // B23: ưu tiên đúng đặc tả chỉ khi 'defend' đã có hành vi riêng ([2b])
   if (ENABLE_PINCER && totalCount >= PINCER_MIN_UNITS && strength[weakest] > 0 && strength[strongest] <= PINCER_BALANCE_MAX_RATIO * strength[weakest]) {
     let allyCount = 0;
     for (const a of units) if (a.alive && a.team === team) allyCount++;
