@@ -1,5 +1,5 @@
 import { PROTECT_BASIC_COST, PROTECT_CHARGES } from './constants';
-import { damageTakenAfterPassive } from './passives';
+import { damageTakenAfterPassive, onHitTakenPassive } from './passives';
 import type { SkillCastEvent, Unit } from './types';
 
 /** Safeguard (Cresselia): giảm 50% thời lượng và cường độ khống chế nhận vào. */
@@ -64,6 +64,7 @@ export function mitigate(target: Unit, dmg: number, ignoreSafeguard = false, saf
       target.safeguardCharge = sgCharge;
     }
   }
+  if (out > 0) onHitTakenPassive(target);
   return out;
 }
 
@@ -164,4 +165,11 @@ export function isImmune(e: Unit, nowSec: number): boolean {
 /** Đang trong thời gian buff Long Vũ (Dragon Dance) chưa. Dùng để nhân công vật lý / tốc độ. */
 export function isDragonDanceActive(u: Unit, nowSec: number): boolean {
   return !!u.dragonDanceUntil && nowSec < u.dragonDanceUntil;
+}
+
+/** Đang trong thời gian cường hóa Sacred Sword (Keldeo) chưa. */
+export const SACRED_SWORD_ATK_MULT = 1.3;
+export const SACRED_SWORD_ASPD_MULT = 1.2;
+export function isSacredSwordActive(u: Unit, nowSec: number): boolean {
+  return !!u.sacredSwordUntil && nowSec < u.sacredSwordUntil;
 }

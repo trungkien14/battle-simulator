@@ -26,6 +26,9 @@ import { renderIceBeam } from './iceBeam';
 import { renderMoonlight } from './moonlight';
 import { renderSafeguard } from './safeguard';
 import { renderPsychic } from './psychic';
+import { renderHydroPump } from './hydroPump';
+import { renderSecretSword } from './secretSword';
+import { renderSacredSword } from './sacredSword';
 import type { CastVfxContext, CastVfxRenderer } from './vfxTypes';
 
 export type { CastVfxContext, CastVfxRenderer } from './vfxTypes';
@@ -66,6 +69,9 @@ const CAST_VFX: Record<string, CastVfxRenderer> = {
   moonlight: renderMoonlight,
   safeguard: renderSafeguard,
   psychic: renderPsychic,
+  hydro_pump: renderHydroPump,
+  secret_sword: renderSecretSword,
+  sacred_sword: renderSacredSword,
 };
 
 /**

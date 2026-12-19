@@ -23,7 +23,7 @@ exports.WORLD = {
  * Tính toạ độ điểm xuất phát đòn đánh / kỹ năng (miệng Lugia hoặc tâm vũ khí)
  */
 function getUnitMouthPos(u, targetX, targetY) {
-    if (u.defId !== 'lugia' && u.defId !== 'hooh' && u.defId !== 'charizard' && u.defId !== 'rayquaza' && u.defId !== 'regigigas' && u.defId !== 'dio') {
+    if (u.defId !== 'lugia' && u.defId !== 'hooh' && u.defId !== 'charizard' && u.defId !== 'rayquaza' && u.defId !== 'regigigas' && u.defId !== 'dio' && u.defId !== 'keldeo') {
         return { x: u.x, y: u.y - u.size / 2 };
     }
     // Góc hướng mặt theo mục tiêu (nếu có) hoặc mặc định theo đội

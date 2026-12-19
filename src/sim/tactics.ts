@@ -734,6 +734,9 @@ const ASSASSIN_BIG_CAST_WINDOW = 0.9;
  * (a) đội không còn tiền tuyến sống (không có ai để nép sau), (b) một tiền tuyến đã có địch trong ASSASSIN_ENGAGE_DIST (đã giao chiến),
  * (c) địch vừa tung chiêu (castEvents có caster là quân đội kia, trong ASSASSIN_BIG_CAST_WINDOW), hoặc (d) hết ASSASSIN_MAX_WAIT_SEC. Thuần hàm, không rng.
  */
+const ASSASSIN_SELF_DEFENSE_DIST_SQ = ASSASSIN_SELF_DEFENSE_DIST * ASSASSIN_SELF_DEFENSE_DIST;
+const ASSASSIN_ENGAGE_DIST_SQ = ASSASSIN_ENGAGE_DIST * ASSASSIN_ENGAGE_DIST;
+
 export function assassinStrikeSignal(
   team: number,
   units: Unit[],
@@ -742,17 +745,23 @@ export function assassinStrikeSignal(
   getUnit: (id: number) => Unit | undefined,
 ): boolean {
   if (nowSec >= ASSASSIN_MAX_WAIT_SEC) return true;
-  for (const ev of castEvents) {
+  for (let i = 0; i < castEvents.length; i++) {
+    const ev = castEvents[i];
     if (ev.casterId < 0 || nowSec - ev.time > ASSASSIN_BIG_CAST_WINDOW) continue;
     const c = getUnit(ev.casterId);
     if (c && c.team !== team) return true;
   }
   let hasFront = false;
-  for (const f of units) {
+  for (let i = 0; i < units.length; i++) {
+    const f = units[i];
     if (!f.alive || f.team !== team || !isFrontline(f)) continue;
     hasFront = true;
-    for (const e of units) {
-      if (e.alive && e.team !== team && Math.hypot(e.x - f.x, e.y - f.y) <= ASSASSIN_ENGAGE_DIST) return true;
+    for (let j = 0; j < units.length; j++) {
+      const e = units[j];
+      if (!e.alive || e.team === team) continue;
+      const dx = e.x - f.x;
+      const dy = e.y - f.y;
+      if (dx * dx + dy * dy <= ASSASSIN_ENGAGE_DIST_SQ) return true;
     }
   }
   return !hasFront;
@@ -765,8 +774,12 @@ export function assassinStrikeSignal(
  */
 export function assassinHoldDistance(u: Unit, target: Unit, units: Unit[], strike: boolean): number | null {
   if (strike || !hasClass(u, 'assassin')) return null;
-  for (const e of units) {
-    if (e.alive && e.team !== u.team && Math.hypot(e.x - u.x, e.y - u.y) <= ASSASSIN_SELF_DEFENSE_DIST) return null;
+  for (let i = 0; i < units.length; i++) {
+    const e = units[i];
+    if (!e.alive || e.team === u.team) continue;
+    const dx = e.x - u.x;
+    const dy = e.y - u.y;
+    if (dx * dx + dy * dy <= ASSASSIN_SELF_DEFENSE_DIST_SQ) return null;
   }
   // Đấu sĩ + Sát thủ (Charizard): đứng NGANG tiền tuyến (được lố trước FIGHTER_ASSASSIN_FRONT_LEAD) thay vì nấp sau nó
   const offset = isFighterAssassin(u) ? -FIGHTER_ASSASSIN_FRONT_LEAD : BACKLINE_OFFSET;
@@ -791,14 +804,21 @@ export function assassinRetreatDistance(u: Unit, target: Unit, units: Unit[], di
  */
 function holdBehindAnchor(u: Unit, target: Unit, units: Unit[], freeIfAhead: boolean, offset: number = BACKLINE_OFFSET): number | null {
   let anchorDist = Infinity;
-  for (const a of units) {
+  for (let i = 0; i < units.length; i++) {
+    const a = units[i];
     if (!a.alive || a.team !== u.team || a.id === u.id || !isFrontline(a)) continue;
     // B28: Đội trưởng tiền tuyến được ưu tiên làm mỏ neo (khoảng cách tính như đứng gần mục tiêu hơn CAPTAIN_ANCHOR_BIAS px)
-    const d = Math.hypot(a.x - target.x, a.y - target.y) - (a.squadRole === 'captain' ? CAPTAIN_ANCHOR_BIAS : 0);
+    const dx = a.x - target.x;
+    const dy = a.y - target.y;
+    const d = Math.sqrt(dx * dx + dy * dy) - (a.squadRole === 'captain' ? CAPTAIN_ANCHOR_BIAS : 0);
     if (d < anchorDist) anchorDist = d;
   }
   if (anchorDist === Infinity) return null;
-  if (freeIfAhead && Math.hypot(u.x - target.x, u.y - target.y) <= anchorDist) return null;
+  if (freeIfAhead) {
+    const ux = u.x - target.x;
+    const uy = u.y - target.y;
+    if (ux * ux + uy * uy <= anchorDist * anchorDist) return null;
+  }
   return anchorDist + offset;
 }
 
@@ -874,28 +894,39 @@ export type PeelCache = [PeelThreat[], PeelThreat[]];
  * Hai kết quả đó chỉ phụ thuộc hậu tuyến (không phụ thuộc `u`), nên tính 1 lần cho mỗi hậu tuyến/tick: O(số hậu tuyến x số quân), rồi mỗi tiền tuyến chỉ duyệt danh sách ngắn các hậu tuyến đang bị áp sát.
  * Cùng luật chọn (hậu tuyến gần `u` nhất, hòa theo thứ tự `units`), thuần hàm, không rng. Khác bản gốc duy nhất: dùng vị trí/miễn thương lúc dựng bảng (đầu tick) nên lệch tối đa 1 tick di chuyển; quân chết giữa tick bị bỏ qua ở `peelTargetCached`.
  */
+const PEEL_THREAT_RADIUS_SQ = PEEL_THREAT_RADIUS * PEEL_THREAT_RADIUS;
+const PEEL_MAX_DIST_SQ = PEEL_MAX_DIST * PEEL_MAX_DIST;
+const PEEL_RETREAT_TRIGGER_SQ = PEEL_RETREAT_TRIGGER * PEEL_RETREAT_TRIGGER;
+
 export function buildPeelCache(units: Unit[], skip: (e: Unit) => boolean): PeelCache {
   const cache: PeelCache = [[], []];
-  for (const s of units) {
+  for (let i = 0; i < units.length; i++) {
+    const s = units[i];
     if (!s.alive || !isBackline(s)) continue;
-    let tD = PEEL_THREAT_RADIUS;
+    let tD2 = PEEL_THREAT_RADIUS_SQ;
     let tE: Unit | null = null;
-    for (const e of units) {
+    for (let j = 0; j < units.length; j++) {
+      const e = units[j];
       if (!e.alive || e.team === s.team || skip(e)) continue;
-      const d = Math.hypot(e.x - s.x, e.y - s.y);
-      if (d < tD) {
-        tD = d;
+      const dx = e.x - s.x;
+      const dy = e.y - s.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < tD2) {
+        tD2 = d2;
         tE = e;
       }
     }
     if (!tE) continue;
-    let bestD = Infinity;
+    let bestD2 = Infinity;
     let closestId = -1;
-    for (const f of units) {
+    for (let j = 0; j < units.length; j++) {
+      const f = units[j];
       if (!f.alive || f.team !== s.team || !isFrontline(f)) continue;
-      const d = Math.hypot(f.x - s.x, f.y - s.y);
-      if (d < bestD || (d === bestD && f.id < closestId)) {
-        bestD = d;
+      const dx = f.x - s.x;
+      const dy = f.y - s.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD2 || (d2 === bestD2 && f.id < closestId)) {
+        bestD2 = d2;
         closestId = f.id;
       }
     }
@@ -908,19 +939,27 @@ export function buildPeelCache(units: Unit[], skip: (e: Unit) => boolean): PeelC
 /** Bản dùng cache của `peelTarget` (cùng ý nghĩa tham số `cur`/`skip`); `cache` từ `buildPeelCache` của tick hiện tại. */
 export function peelTargetCached(u: Unit, cache: PeelCache, cur: Unit | undefined, skip: (e: Unit) => boolean): Unit | null {
   if (!isFrontline(u)) return null;
-  let allyD = Infinity;
+  let allyD2 = Infinity;
   let ally: Unit | null = null;
   let threat: Unit | null = null;
-  for (const p of cache[u.team === 0 ? 0 : 1]) {
+  const list = cache[u.team === 0 ? 0 : 1];
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
     if (p.closestId !== u.id || !p.ally.alive || !p.threat.alive) continue;
-    const du = Math.hypot(u.x - p.ally.x, u.y - p.ally.y);
-    if (du > PEEL_MAX_DIST || du >= allyD) continue;
-    allyD = du;
+    const dx = u.x - p.ally.x;
+    const dy = u.y - p.ally.y;
+    const du2 = dx * dx + dy * dy;
+    if (du2 > PEEL_MAX_DIST_SQ || du2 >= allyD2) continue;
+    allyD2 = du2;
     ally = p.ally;
     threat = p.threat;
   }
   if (!ally || !threat) return null;
-  if (cur && cur.alive && cur.team !== u.team && !skip(cur) && Math.hypot(cur.x - ally.x, cur.y - ally.y) < PEEL_THREAT_RADIUS) return cur;
+  if (cur && cur.alive && cur.team !== u.team && !skip(cur)) {
+    const dx = cur.x - ally.x;
+    const dy = cur.y - ally.y;
+    if (dx * dx + dy * dy < PEEL_THREAT_RADIUS_SQ) return cur;
+  }
   return threat;
 }
 
@@ -932,25 +971,33 @@ export function peelTargetCached(u: Unit, cache: PeelCache, cur: Unit | undefine
 export function peelRetreatDir(u: Unit, units: Unit[]): { x: number; y: number } | null {
   if (!isBackline(u)) return null;
   let chased = false;
-  for (const e of units) {
+  for (let i = 0; i < units.length; i++) {
+    const e = units[i];
     if (!e.alive || e.team === u.team) continue;
-    if (Math.hypot(e.x - u.x, e.y - u.y) <= PEEL_RETREAT_TRIGGER) {
+    const dx = e.x - u.x;
+    const dy = e.y - u.y;
+    if (dx * dx + dy * dy <= PEEL_RETREAT_TRIGGER_SQ) {
       chased = true;
       break;
     }
   }
   if (!chased) return null;
-  let bestD = Infinity;
+  let bestD2 = Infinity;
   let anchor: Unit | null = null;
-  for (const f of units) {
+  for (let i = 0; i < units.length; i++) {
+    const f = units[i];
     if (!f.alive || f.team !== u.team || f.id === u.id || !isFrontline(f)) continue;
-    const d = Math.hypot(f.x - u.x, f.y - u.y);
-    if (d < bestD) {
-      bestD = d;
+    const dx = f.x - u.x;
+    const dy = f.y - u.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) {
+      bestD2 = d2;
       anchor = f;
     }
   }
-  if (!anchor || bestD <= PEEL_RETREAT_STOP_DIST || bestD > PEEL_RETREAT_MAX_DIST) return null;
+  if (!anchor) return null;
+  const bestD = Math.sqrt(bestD2);
+  if (bestD <= PEEL_RETREAT_STOP_DIST || bestD > PEEL_RETREAT_MAX_DIST) return null;
   return { x: (anchor.x - u.x) / bestD, y: (anchor.y - u.y) / bestD };
 }
 
@@ -1263,20 +1310,24 @@ export function allySpreadPush(u: Unit, units: Unit[], spread: number): { x: num
   if (spread <= 1) return null;
   let px = 0;
   let py = 0;
-  for (const a of units) {
+  for (let i = 0; i < units.length; i++) {
+    const a = units[i];
     if (!a.alive || a.team !== u.team || a.id === u.id) continue;
     const dx = u.x - a.x;
     let dy = u.y - a.y;
     if (Math.abs(dy) < 8) dy = u.id > a.id ? 10 : -10; // thẳng hàng ngang: thêm lệch dọc để không chật một làn (giống luật giãn khi tiến quân)
     const space = (u.size + a.size) * 1.5 * spread;
-    const d = Math.hypot(dx, dy);
-    if (d < 0.001 || d >= space) continue;
+    if (dx >= space || dx <= -space || dy >= space || dy <= -space) continue;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < 0.000001 || d2 >= space * space) continue;
+    const d = Math.sqrt(d2);
     const w = (space - d) / space;
     px += (dx / d) * w;
     py += (dy / d) * w;
   }
-  const len = Math.hypot(px, py);
-  if (len < 0.05) return null;
+  const len2 = px * px + py * py;
+  if (len2 < 0.0025) return null;
+  const len = Math.sqrt(len2);
   const k = len > 1 ? 1 / len : 1;
   return { x: px * k, y: py * k };
 }

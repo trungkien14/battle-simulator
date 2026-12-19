@@ -478,5 +478,65 @@
         "multiplier": 0
       }
     ]
+  },
+  {
+    "id": "keldeo",
+    "classes": ["marksman", "fighter"],
+    "name": "Keldeo",
+    "color": "#38bdf8",
+    "size": 24,
+    "cost": 120,
+    "stats": {
+      "maxHp": 330,
+      "physicalAttack": 14.5,
+      "magicAttack": 4,
+      "maxMana": 100,
+      "armor": 3.5,
+      "magicDefense": 4.5,
+      "attackSpeed": 1.1,
+      "moveSpeed": 44,
+      "dodge": 0.04,
+      "hpRegen": 6,
+      "manaRegen": 15,
+      "attackRange": 120,
+      "critRate": 0.25,
+      "critDamage": 1.7,
+      "armorPierce": 0.1,
+      "tenacity": 0.35
+    },
+    "skills": [
+      {
+        "id": "sacred_sword",
+        "name": "Sacred Sword",
+        "manaCost": 50,
+        "cooldown": 9.5,
+        "range": 0,
+        "multiplier": 0
+      },
+      {
+        "id": "secret_sword",
+        "name": "Secret Sword",
+        "manaCost": 53,
+        "cooldown": 6,
+        "range": 105,
+        "multiplier": 2.3
+      },
+      {
+        "id": "hydro_pump",
+        "name": "Hydro Pump",
+        "manaCost": 53,
+        "cooldown": 6,
+        "range": 165,
+        "multiplier": 2.1
+      },
+      {
+        "id": "dash",
+        "name": "Dash",
+        "manaCost": 10,
+        "cooldown": 7,
+        "range": 75,
+        "multiplier": 0
+      }
+    ]
   }
 ]

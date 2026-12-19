@@ -13,8 +13,8 @@ exports.ENABLE_SLOW_ZONE = true;
 exports.SLOW_ZONE_LIFE = 12.5;
 /** Bán kính vùng = bán kính vụ nổ x hệ số này (hố nhỏ hơn vùng sát thương). */
 exports.SLOW_ZONE_RADIUS_FRAC = 0.8;
-/** Tốc độ di chuyển bị giảm (0.35 = còn 65%). Nhiều vùng chồng nhau KHÔNG cộng dồn (lấy mức mạnh nhất). */
-exports.SLOW_ZONE_SLOW = 0.35;
+/** Tốc độ di chuyển bị giảm (0.65 = còn 35%; Phiên 281 nâng từ 0.50, trước đó 0.35 = còn 65%). Nhiều vùng chồng nhau KHÔNG cộng dồn (lấy mức mạnh nhất). */
+exports.SLOW_ZONE_SLOW = 0.65;
 /** Tối đa số vùng cùng tồn tại; quá thì bỏ vùng cũ nhất (giữ chi phí duyệt mỗi quân/tick nhỏ). */
 exports.SLOW_ZONE_MAX = 8;
 /** Hệ số nhân tốc chạy tại (x,y): 1 = không bị chậm. Chỉ xét tâm quân nằm trong vùng còn hiệu lực. */

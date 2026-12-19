@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Canvas, Circle, FilterMode, Group, Image as SkiaImage, Line, MipmapMode, Path, Picture, Rect, Skia, vec } from '@shopify/react-native-skia';
+import { Canvas, Circle, FilterMode, Group, Image as SkiaImage, Line, MipmapMode, Picture, Rect, Skia, vec } from '@shopify/react-native-skia';
 import type { SkImage, SkPicture } from '@shopify/react-native-skia';
 import { mulberry32 } from '../sim/rng';
 import type { Bush } from '../sim/bush';
@@ -590,7 +590,7 @@ function rasterizePicture(pic: SkPicture, w = WORLD.w, h = WORLD.h): SkImage | n
   }
 }
 
-export function BattleCanvas({ sim, width, height, scaleRef, camRef, camYRef, pickedRef }: Props) {
+export const BattleCanvas = React.memo(function BattleCanvas({ sim, width, height, scaleRef, camRef, camYRef, pickedRef }: Props) {
   useRedraw(); // tự vẽ lại khi App gọi notifyRedraw (vuốt camera, zoom, tick sim)
   const scale = scaleRef.current;
   const background = useMemo(buildBackground, []);
@@ -796,38 +796,14 @@ export function BattleCanvas({ sim, width, height, scaleRef, camRef, camYRef, pi
           if (spr) {
             const { drawSize } = spr;
             const nowSimSec = sim.tick / 30;
-            // Thân quân + tia/đốm lửa đánh thường đã nằm trong layer.picture; ở đây chỉ dựng lớp phủ hiếm khi có. Không có gì để phủ thì không dựng node nào.
-            const hasProtect = !!u.protectUntil && nowSimSec < u.protectUntil;
-            const hasSafeguard = (u.safeguardRemaining ?? 0) > 0;
+            // Thân quân, tia đánh thường, Protect/Safeguard/SacredSword/Smoke đã vẽ trong layer.picture; ở đây chỉ dựng cầu Mega Evolution hiếm gặp.
             const hasMega = !!u.megaTransformingUntil && nowSimSec < u.megaTransformingUntil;
-            if (!hasProtect && !hasSafeguard && !hasMega && !hasSmoke) return null;
+            if (!hasMega) return null;
             return (
               <Group key={u.id}>
-                {/* Viền xanh lá Safeguard giảm khống chế bao quanh đồng minh */}
-                {hasSafeguard && (
-                  <Circle
-                    cx={u.x}
-                    cy={u.y - 4}
-                    r={drawSize * 0.58}
-                    color="rgba(74, 222, 128, 0.85)"
-                    style="stroke"
-                    strokeWidth={2.2}
-                  />
-                )}
-                {/* Khiên bảo vệ Protect hoạt động bao quanh unit */}
-                {!!u.protectUntil && (sim.tick / 30) < u.protectUntil && (
-                  <Circle
-                    cx={u.x}
-                    cy={u.y - 4}
-                    r={drawSize * 0.55}
-                    color="rgba(147, 197, 253, 0.75)"
-                    style="stroke"
-                    strokeWidth={2.5}
-                  />
-                )}
                 {/* Quả cầu Kén Năng Lượng Mega Evolution (Mega Stone Cocoon Sphere) trong video frame 2-3 */}
-                {!!u.megaTransformingUntil && (sim.tick / 30) < u.megaTransformingUntil && (() => {
-                  const chargeProg = Math.min(1, Math.max(0, 1 - (u.megaTransformingUntil - (sim.tick / 30)) / 2.0));
+                {(() => {
+                  const chargeProg = Math.min(1, Math.max(0, 1 - (u.megaTransformingUntil! - (sim.tick / 30)) / 2.0));
                   const rCocoon = drawSize * 0.62;
                   const breathe = Math.sin(now * 12) * 1.5;
                   const isPreBurst = chargeProg > 0.8;
@@ -909,23 +885,7 @@ export function BattleCanvas({ sim, width, height, scaleRef, camRef, camYRef, pi
                     </Group>
                   );
                 })()}
-                {/* Hiệu ứng khói xanh cuộn trên người khi trúng chiêu Aeroblast (Tối ưu 2 nodes Skia) */}
-                {hasSmoke && (
-                  <Group>
-                    <Circle
-                      cx={u.x}
-                      cy={u.y - 4}
-                      r={(drawSize * 0.45 + 4) * (0.85 + 0.15 * smokeAlpha)}
-                      color={`rgba(56, 189, 248, ${smokeAlpha * 0.3})`}
-                    />
-                    <Circle
-                      cx={u.x + Math.sin(smokeAge * 8) * 4}
-                      cy={(u.y - 4) - smokeAge * 14}
-                      r={(drawSize * 0.28) * smokeAlpha}
-                      color={`rgba(186, 230, 253, ${smokeAlpha * 0.7})`}
-                    />
-                  </Group>
-                )}
+                {/* Hiệu ứng khói xanh cuộn trên người khi trúng chiêu Aeroblast (đã vẽ trong unitLayer) */}
               </Group>
             );
           }
@@ -942,6 +902,13 @@ export function BattleCanvas({ sim, width, height, scaleRef, camRef, camYRef, pi
               )}
               <Rect x={x - 1} y={y - 1} width={s + 2} height={s + 2} color={TEAM_COLOR[u.team]} />
               <Rect x={x} y={y} width={s} height={s} color={isHurt ? '#ef4444' : u.isTimeFrozen ? '#94a3b8' : u.color} />
+              {!!u.sacredSwordUntil && (sim.tick / 30) < u.sacredSwordUntil && (
+                <Group>
+                  <Circle cx={u.x} cy={u.y} r={s * 0.75} color="rgba(251, 146, 60, 0.28)" />
+                  <Line p1={vec(u.x + dirSign * 2, y)} p2={vec(u.x + dirSign * 7, y - 20)} color="rgba(249, 115, 22, 0.9)" strokeWidth={6} strokeCap="round" />
+                  <Line p1={vec(u.x + dirSign * 2, y)} p2={vec(u.x + dirSign * 7, y - 20)} color="#fef08a" strokeWidth={2.8} strokeCap="round" />
+                </Group>
+              )}
               {u.isTimeFrozen && <Rect x={x - 1} y={y - 1} width={s + 2} height={s + 2} color="rgba(186, 230, 253, 0.45)" />}
               <Rect x={x} y={y - 5} width={s} height={2} color="#00000088" />
               <Rect x={x} y={y - 5} width={hpW} height={2} color={hpColor(u)} />
@@ -974,4 +941,4 @@ export function BattleCanvas({ sim, width, height, scaleRef, camRef, camYRef, pi
       </Group>
     </Canvas>
   );
-}
+});

@@ -162,6 +162,9 @@ export interface Unit {
   protectCharges?: number; // điểm khiên Protect còn lại (đòn thường trừ 1, chiêu trừ 3); hết = vỡ khiên
   protectUntil?: number; // thời điểm kết thúc hiệu ứng bất tử Protect (giây)
   dragonDanceUntil?: number; // thời điểm kết thúc buff Long Vũ Dragon Dance (giây)
+  sacredSwordUntil?: number; // thời điểm kết thúc cường hóa Sacred Sword (giây, Keldeo)
+  justiceHeartStacks?: number; // số tầng Justice Heart của Keldeo (0..5)
+  justiceHeartRemaining?: number; // thời gian còn lại (giây) trước khi hết tầng Justice Heart (tính từ lần bị đánh gần nhất)
   clawUntil?: number; // thời điểm kết thúc động tác vung vuốt cào Dragon Claw (giây)
   retargetAt?: number; // thời điểm (giây sim) được phép chọn lại mục tiêu; trước đó giữ mục tiêu hiện tại
   rebirthUsed?: boolean; // passive Tái Sinh (Ho-oh) đã dùng trong trận này chưa
@@ -211,7 +214,7 @@ export const WORLD = {
  * Tính toạ độ điểm xuất phát đòn đánh / kỹ năng (miệng Lugia hoặc tâm vũ khí)
  */
 export function getUnitMouthPos(u: Unit, targetX?: number, targetY?: number): { x: number; y: number } {
-  if (u.defId !== 'lugia' && u.defId !== 'hooh' && u.defId !== 'charizard' && u.defId !== 'rayquaza' && u.defId !== 'regigigas' && u.defId !== 'dio') {
+  if (u.defId !== 'lugia' && u.defId !== 'hooh' && u.defId !== 'charizard' && u.defId !== 'rayquaza' && u.defId !== 'regigigas' && u.defId !== 'dio' && u.defId !== 'keldeo') {
     return { x: u.x, y: u.y - u.size / 2 };
   }
 

@@ -1,4 +1,4 @@
-import { PaintStyle, Skia } from '@shopify/react-native-skia';
+import { BlendMode, PaintStyle, Skia } from '@shopify/react-native-skia';
 import type { SkCanvas, SkColor, SkPaint, SkPicture } from '@shopify/react-native-skia';
 import { BUSH_REVEAL_SEC, isStealthed } from '../sim/bush';
 import type { Sim } from '../sim/sim';
@@ -6,6 +6,7 @@ import { LOW_HP_FRAC, tension } from '../sim/tension';
 import { WORLD } from '../sim/types';
 import type { Unit, UnitTrait } from '../sim/types';
 import { getUnitSprite } from './sprites';
+import { KELDEO_HORN_OFFSETS } from './spriteData/keldeoHorn';
 import { planRoleColor } from './planOverlay';
 import { col, getAAPaint, pen } from './skiaDraw';
 import type { RenderSprite } from './sprites';
@@ -13,7 +14,7 @@ import type { RenderSprite } from './sprites';
 const TEAM_COLOR = ['#3b82f6', '#ef4444'];
 
 /** Đội trưởng vẽ to hơn 10% (CHỈ render: `u.size` va chạm không đổi). */
-const CAPTAIN_DRAW_SCALE = 1.1;
+export const CAPTAIN_DRAW_SCALE = 1.1;
 /** Màu chấm phẩm chất (B28): cuồng chiến đỏ, thần tốc vàng, bí thuật tím, kiên cố xanh. */
 const TRAIT_COLOR: Record<UnitTrait, string> = {
   berserk: '#ef4444',
@@ -46,6 +47,26 @@ const getStealthPaint = (): SkPaint => {
     stealthPaint.setAlphaf(0.42);
   }
   return stealthPaint;
+};
+
+let sacredAuraOuterPaint: SkPaint | null = null;
+const getSacredAuraOuterPaint = (): SkPaint => {
+  if (!sacredAuraOuterPaint) {
+    sacredAuraOuterPaint = Skia.Paint();
+    sacredAuraOuterPaint.setAlphaf(0.65);
+    sacredAuraOuterPaint.setColorFilter(Skia.ColorFilter.MakeBlend(Skia.Color('rgba(249, 115, 22, 0.95)'), BlendMode.SrcATop));
+  }
+  return sacredAuraOuterPaint;
+};
+
+let sacredAuraInnerPaint: SkPaint | null = null;
+const getSacredAuraInnerPaint = (): SkPaint => {
+  if (!sacredAuraInnerPaint) {
+    sacredAuraInnerPaint = Skia.Paint();
+    sacredAuraInnerPaint.setAlphaf(0.7);
+    sacredAuraInnerPaint.setColorFilter(Skia.ColorFilter.MakeBlend(Skia.Color('rgba(253, 224, 71, 0.95)'), BlendMode.SrcATop));
+  }
+  return sacredAuraInnerPaint;
 };
 
 type Beam = NonNullable<RenderSprite['beam']>;
@@ -170,6 +191,130 @@ function drawPinkOrb(canvas: SkCanvas, p: SkPaint, beam: Beam) {
   }
 }
 
+/** Đòn đánh thường Keldeo: bắn ra đường kiếm khí lưỡi liềm màu cam sắc bén, kèm dư ảnh & tia năng lượng. */
+function drawSwordWave(canvas: SkCanvas, p: SkPaint, beam: Beam) {
+  const prog = beam.progress;
+  const dx = beam.x2 - beam.x1;
+  const dy = beam.y2 - beam.y1;
+  const dist = Math.hypot(dx, dy) || 1;
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const nx = -uy;
+  const ny = ux;
+  const FLY = 0.62;
+  const t = Math.min(1, prog / FLY);
+  const muzzle = Math.max(0, 1 - prog / 0.22);
+  const burstP = Math.min(1, Math.max(0, (prog - FLY) / (1 - FLY)));
+  const burstFade = 1 - burstP;
+  const F = PaintStyle.Fill;
+  const S = PaintStyle.Stroke;
+
+  const drawArcBlade = (
+    cx: number,
+    cy: number,
+    ax: number,
+    ay: number,
+    px: number,
+    py: number,
+    span: number,
+    sweep: number,
+    front: number,
+    back: number,
+    rgb: string,
+    alpha: number
+  ) => {
+    const pb = Skia.PathBuilder.Make();
+    const w1x = cx + px * span - ax * sweep;
+    const w1y = cy + py * span - ay * sweep;
+    const w2x = cx - px * span - ax * sweep;
+    const w2y = cy - py * span - ay * sweep;
+    pb.moveTo(w1x, w1y);
+    pb.quadTo(cx + ax * front, cy + ay * front, w2x, w2y);
+    pb.quadTo(cx + ax * back, cy + ay * back, w1x, w1y);
+    pb.close();
+    pen(p, rgb, alpha, F);
+    canvas.drawPath(pb.build(), p);
+  };
+
+  // Lóe sáng xuất phát khi vung sừng bắn kiếm khí
+  if (muzzle > 0) {
+    pen(p, '194, 65, 12', muzzle * 0.55, F);
+    canvas.drawCircle(beam.x1, beam.y1, 10 * muzzle, p);
+    pen(p, '253, 224, 71', muzzle * 0.85, F);
+    canvas.drawCircle(beam.x1, beam.y1, 4.5 * muzzle, p);
+  }
+
+  // Pha bay: lưỡi liềm kiếm khí mảnh, sắc bén + 2 dư ảnh + tia năng lượng ở 2 đầu cánh
+  if (prog < FLY) {
+    const cx = beam.x1 + dx * t;
+    const cy = beam.y1 + dy * t;
+    const flyFade = Math.min(1, prog / 0.08);
+
+    // 2 dư ảnh lưỡi liềm mờ dần phía sau
+    for (let i = 2; i >= 1; i--) {
+      const et = Math.max(0, t - i * 0.11);
+      if (et <= 0) continue;
+      const ex = beam.x1 + dx * et;
+      const ey = beam.y1 + dy * et;
+      const sc = 1 - i * 0.16;
+      drawArcBlade(ex, ey, ux, uy, nx, ny, 16 * sc, 9 * sc, 9 * sc, 6 * sc, '234, 88, 12', (0.45 - i * 0.14) * flyFade);
+    }
+
+    // Lưỡi kiếm khí chính: viền cam đậm -> thân cam rực -> vàng sáng -> mép cắt trắng
+    drawArcBlade(cx, cy, ux, uy, nx, ny, 20, 11, 13.5, 3.5, '194, 65, 12', 0.78 * flyFade);
+    drawArcBlade(cx, cy, ux, uy, nx, ny, 18, 10, 12, 6, '249, 115, 22', 0.95 * flyFade);
+    drawArcBlade(cx, cy, ux, uy, nx, ny, 16.5, 9, 11.4, 7.6, '253, 224, 71', 0.96 * flyFade);
+    drawArcBlade(cx, cy, ux, uy, nx, ny, 14.5, 8, 11, 9, '254, 249, 195', 0.98 * flyFade);
+
+    // Hạt kiếm khí bay văng từ 2 đầu cánh
+    for (const side of [-1, 1]) {
+      const wx = cx + nx * (15 * side) - ux * 10;
+      const wy = cy + ny * (15 * side) - uy * 10;
+      pen(p, '253, 224, 71', 0.85 * flyFade, F);
+      canvas.drawCircle(wx - ux * 4, wy - uy * 4, 1.8, p);
+      pen(p, '234, 88, 12', 0.65 * flyFade, F);
+      canvas.drawCircle(wx - ux * 9 + nx * (2 * side), wy - uy * 9 + ny * (2 * side), 1.4, p);
+    }
+  }
+
+  // Pha trúng đích: vết chém thuôn nhọn chữ X + vòng xung kích màu cam
+  if (burstP > 0 && burstP < 1) {
+    const drawSlashCut = (ang: number, halfLen: number, maxW: number) => {
+      const sx = Math.cos(ang);
+      const sy = Math.sin(ang);
+      const px = -sy;
+      const py = sx;
+      const pb = Skia.PathBuilder.Make();
+      pb.moveTo(beam.x2 - sx * halfLen, beam.y2 - sy * halfLen);
+      pb.quadTo(beam.x2 + px * maxW, beam.y2 + py * maxW, beam.x2 + sx * halfLen, beam.y2 + sy * halfLen);
+      pb.quadTo(beam.x2 - px * maxW, beam.y2 - py * maxW, beam.x2 - sx * halfLen, beam.y2 - sy * halfLen);
+      pb.close();
+      return pb.build();
+    };
+
+    const baseAng = Math.atan2(dy, dx) + 0.75;
+    const len1 = 16 + burstP * 8;
+    const w1 = 4.2 * burstFade;
+    pen(p, '194, 65, 12', burstFade * 0.8, F);
+    canvas.drawPath(drawSlashCut(baseAng, len1, w1 * 1.4), p);
+    pen(p, '249, 115, 22', burstFade * 0.95, F);
+    canvas.drawPath(drawSlashCut(baseAng, len1 * 0.92, w1 * 0.8), p);
+    pen(p, '255, 255, 255', burstFade * 0.98, F);
+    canvas.drawPath(drawSlashCut(baseAng, len1 * 0.8, w1 * 0.38), p);
+
+    // Nhát chém phụ tạo góc chữ X sắc
+    const len2 = 12 + burstP * 6;
+    pen(p, '234, 88, 12', burstFade * 0.7, F);
+    canvas.drawPath(drawSlashCut(baseAng - 1.35, len2, w1 * 1.1), p);
+    pen(p, '254, 240, 138', burstFade * 0.9, F);
+    canvas.drawPath(drawSlashCut(baseAng - 1.35, len2 * 0.82, w1 * 0.45), p);
+
+    // Vòng sóng xung kích cam
+    pen(p, '249, 115, 22', burstFade * 0.75, S, 2.2 * burstFade + 0.6);
+    canvas.drawCircle(beam.x2, beam.y2, 5 + 16 * burstP, p);
+  }
+}
+
 /** Tia laze đánh thường (Lugia xanh cyan, Rayquaza xanh lá): hào quang miệng, tia 2 lớp, lóe tại điểm trúng. */
 function drawLaser(canvas: SkCanvas, p: SkPaint, beam: Beam, defId: string) {
   const glow = defId === 'rayquaza' ? '74, 222, 128' : '56, 189, 248';
@@ -213,9 +358,20 @@ export function buildUnitLayer(sim: Sim, now: number, viewL: number, viewR: numb
   };
   const simNow = sim.tick / 30;
 
+  const HORN_DIR_BY_DIR: Record<number, [number, number]> = {
+    0: [0, -17],
+    1: [10, -15],
+    2: [13, -15],
+    3: [9, -15],
+    4: [0, -17],
+    5: [-9, -15],
+    6: [-13, -15],
+    7: [-10, -15],
+  };
+
   for (const u of sim.units) {
     const isHurt = u.hurtUntil !== undefined && simNow < u.hurtUntil;
-    const spr = getUnitSprite(u, now, sim.units, isHurt); // isHurt -> lấy bản nhuộm đỏ dựng sẵn
+    const spr = getUnitSprite(u, now, sim.units, isHurt, sim.unitById); // isHurt -> lấy bản nhuộm đỏ dựng sẵn; unitById O(1)
     if (!spr) continue; // quân không có sprite: BattleCanvas tự vẽ nhánh ô vuông
     sprites.set(u.id, spr);
     if (u.x + 120 < viewL || u.x - 120 > viewR) continue; // ngoài khung nhìn: không ghi lệnh vẽ
@@ -241,6 +397,22 @@ export function buildUnitLayer(sim: Sim, now: number, viewL: number, viewR: numb
       // Cùng thứ tự biến đổi với mảng transform khai báo cũ: dịch -> xoay -> lật/co giãn -> scale về cỡ vẽ -> dời tâm khung
       const k = drawSize / (baseFw || fw);
       if (stealthed) canvas.saveLayer(getStealthPaint());
+      // Aura vàng cam Sacred Sword bám sát mép silhouette sprite (không dùng hình tròn)
+      if (u.sacredSwordUntil && simNow < u.sacredSwordUntil) {
+        const pulse = 1 + 0.03 * Math.sin(now * 14);
+        for (const [sc, lp] of [[1.14 * pulse, getSacredAuraOuterPaint()], [1.07 * pulse, getSacredAuraInnerPaint()]] as const) {
+          canvas.saveLayer(lp);
+          canvas.save();
+          canvas.translate(u.x + pose.dx, u.y - 4 + pose.dy);
+          if (pose.rot !== 0) canvas.rotate((pose.rot * 180) / Math.PI, 0, 0);
+          canvas.scale(flip * pose.sx * sc, pose.sy * sc);
+          canvas.scale(k, k);
+          canvas.translate(-fw / 2, -fh / 2);
+          canvas.drawPicture(pic);
+          canvas.restore();
+          canvas.restore();
+        }
+      }
       canvas.save();
       canvas.translate(u.x + pose.dx, u.y - 4 + pose.dy);
       if (pose.rot !== 0) canvas.rotate((pose.rot * 180) / Math.PI, 0, 0); // Skia.rotate nhận ĐỘ, pose.rot là radian
@@ -263,6 +435,7 @@ export function buildUnitLayer(sim: Sim, now: number, viewL: number, viewR: numb
     if (spr.beam) {
       if (u.defId === 'hooh' || u.defId === 'charizard') drawFireSparks(canvas, getAAPaint(), spr.beam);
       else if (u.defId === 'cresselia') drawPinkOrb(canvas, getAAPaint(), spr.beam);
+      else if (u.defId === 'keldeo') drawSwordWave(canvas, getAAPaint(), spr.beam);
       else drawLaser(canvas, getAAPaint(), spr.beam, u.defId);
     }
 
@@ -295,6 +468,59 @@ export function buildUnitLayer(sim: Sim, now: number, viewL: number, viewR: numb
     if (u.maxMana > 0) {
       fill(barX, barY + 3, barW, 1.5, '#00000088');
       fill(barX, barY + 3, Math.max(0, (u.mana / u.maxMana) * barW), 1.5, '#38bdf8');
+    }
+
+    // Lớp phủ trạng thái vẽ trực tiếp (thay cho hàng chục node Circle/Path khai báo ở BattleCanvas)
+    if (u.sacredSwordUntil && simNow < u.sacredSwordUntil) {
+      const dir = spr.dir ?? (u.team === 0 ? 2 : 6);
+      const capScale = u.squadRole === 'captain' ? CAPTAIN_DRAW_SCALE : 1;
+      const k = (drawSize * capScale) / (baseFw || 32);
+      const action = spr.action ?? 'hover';
+      const frameIdx = spr.frameIdx ?? 0;
+      const hornFrames = KELDEO_HORN_OFFSETS[action]?.[dir] ?? KELDEO_HORN_OFFSETS.hover[dir];
+      const [bx, by] = hornFrames?.[frameIdx] ?? hornFrames?.[0] ?? [0, -8];
+      const [baseTdx, baseTdy] = HORN_DIR_BY_DIR[dir] ?? HORN_DIR_BY_DIR[2];
+      const tdx = baseTdx * capScale;
+      const tdy = baseTdy * capScale;
+      const pulse = 0.92 + 0.08 * Math.sin(now * 14);
+      const hx = u.x + pose.dx + bx * k * flip * pose.sx;
+      const hy = u.y - 4 + pose.dy + by * k * pose.sy;
+      const tipX = hx + tdx;
+      const tipY = hy + tdy * pulse;
+      const ctrlX = hx + tdx * 0.4;
+      const ctrlY = hy + tdy * 0.52 * pulse;
+      const ap = getAAPaint();
+      const drawBlade = (bw: number, ext: number, rgb: string, alpha: number) => {
+        const pb = Skia.PathBuilder.Make();
+        pb.moveTo(hx - bw, hy + 1);
+        pb.quadTo(ctrlX - bw * 0.55, ctrlY, tipX, tipY - ext);
+        pb.quadTo(ctrlX + bw * 0.55, ctrlY, hx + bw, hy + 1);
+        pb.close();
+        pen(ap, rgb, alpha, PaintStyle.Fill);
+        canvas.drawPath(pb.build(), ap);
+      };
+      drawBlade(3.2, 2.5, '249, 115, 22', 0.78);
+      drawBlade(2.1, 1.0, '253, 224, 71', 0.95);
+      drawBlade(0.9, 0, '255, 255, 255', 1);
+    }
+    if ((u.safeguardRemaining ?? 0) > 0) {
+      const ap = getAAPaint();
+      pen(ap, '74, 222, 128', 0.85, PaintStyle.Stroke, 2.2);
+      canvas.drawCircle(u.x, u.y - 4, spr.drawSize * 0.58, ap);
+    }
+    if (u.protectUntil && simNow < u.protectUntil) {
+      const ap = getAAPaint();
+      pen(ap, '147, 197, 253', 0.75, PaintStyle.Stroke, 2.5);
+      canvas.drawCircle(u.x, u.y - 4, spr.drawSize * 0.55, ap);
+    }
+    if (u.smokeUntil !== undefined && simNow < u.smokeUntil) {
+      const smokeAge = 0.8 - (u.smokeUntil - simNow);
+      const smokeAlpha = Math.sin((smokeAge / 0.8) * Math.PI);
+      const ap = getAAPaint();
+      pen(ap, '56, 189, 248', smokeAlpha * 0.3, PaintStyle.Fill);
+      canvas.drawCircle(u.x, u.y - 4, (spr.drawSize * 0.45 + 4) * (0.85 + 0.15 * smokeAlpha), ap);
+      pen(ap, '186, 230, 253', smokeAlpha * 0.7, PaintStyle.Fill);
+      canvas.drawCircle(u.x + Math.sin(smokeAge * 8) * 4, (u.y - 4) - smokeAge * 14, spr.drawSize * 0.28 * smokeAlpha, ap);
     }
   }
 

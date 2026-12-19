@@ -111,15 +111,12 @@ const drawMudaBarrage: CastVfxDrawer = (canvas, p, { ev, age }) => {
     canvas.save();
     canvas.translate(impactX - dirSign * 8 - 14, impactY - 14 - mudaOffset);
     canvas.scale(0.7, 0.7);
-    pen(p, '0, 0, 0', mudaAlpha, F);
-    canvas.saveLayer(p); // opacity cả nhóm chữ (nền đen + chữ) như Group opacity cũ
-    pen(p, '0, 0, 0', 0.8, F);
+    pen(p, '0, 0, 0', 0.8 * mudaAlpha, F);
     canvas.drawRect(Skia.XYWHRect(-2, -2, 46, 15), p);
     for (const [x, y, w, h, c] of MUDA_TEXT) {
-      pen(p, c, 1, F);
+      pen(p, c, mudaAlpha, F);
       canvas.drawRect(Skia.XYWHRect(x, y, w, h), p);
     }
-    canvas.restore();
     canvas.restore();
   }
 };
@@ -203,11 +200,45 @@ const drawKyuremBasicAoe: CastVfxDrawer = (canvas, p, { ev, age, maxAge }) => {
   }
 };
 
+/** VFX Né đòn: vòng sáng vàng nở nhanh + hai chấm tàn ảnh hai bên. */
+const drawDodge: CastVfxDrawer = (canvas, p, { ev, age, maxAge }) => {
+  const t = Math.min(1, age / maxAge);
+  const fade = Math.sin(t * Math.PI);
+  const base = (ev.radius ?? 14) * 0.5;
+  const r = base * (0.8 + t * 1.2);
+  const off = base * (0.4 + t * 1.6);
+  pen(p, '253, 224, 71', fade * 0.9, S, 2);
+  canvas.drawCircle(ev.x1, ev.y1, r, p);
+  pen(p, '255, 255, 255', fade * 0.8, F);
+  canvas.drawCircle(ev.x1 - off, ev.y1, 2.5, p);
+  canvas.drawCircle(ev.x1 + off, ev.y1, 2.5, p);
+};
+
+/** VFX Dash/Blink: vòng chớp ở điểm xuất phát, vệt lướt 2 lớp, vòng nén khí ở điểm đến. */
+const drawDash: CastVfxDrawer = (canvas, p, { ev, age, maxAge }) => {
+  const t = Math.min(1, age / maxAge);
+  const fade = Math.sin(t * Math.PI);
+  pen(p, '56, 189, 248', fade * 0.7, S, 2.5);
+  canvas.drawCircle(ev.x1, ev.y1, 16 * (1 - t), p);
+  pen(p, '255, 255, 255', 1, F);
+  canvas.drawCircle(ev.x1, ev.y1, 8 * fade, p);
+  pen(p, '56, 189, 248', fade * 0.85, S, 4);
+  canvas.drawLine(ev.x1, ev.y1, ev.x2, ev.y2, p);
+  pen(p, '255, 255, 255', fade * 0.95, S, 1.8);
+  canvas.drawLine(ev.x1, ev.y1, ev.x2, ev.y2, p);
+  pen(p, '56, 189, 248', fade * 0.75, S, 2);
+  canvas.drawCircle(ev.x2, ev.y2, 18 * (0.4 + 0.6 * t), p);
+  pen(p, '255, 255, 255', 1, F);
+  canvas.drawCircle(ev.x2, ev.y2, 7 * fade, p);
+};
+
 export const IMPERATIVE_VFX: Record<string, CastVfxDrawer> = {
   muda_hit: drawMudaHit,
   road_roller_muda: drawMudaHit,
   muda_barrage: drawMudaBarrage,
   kyurem_basic_aoe: drawKyuremBasicAoe,
+  dodge: drawDodge,
+  dash: drawDash,
 };
 
 export const isImperativeVfx = (skillId: string): boolean => skillId in IMPERATIVE_VFX;

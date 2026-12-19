@@ -1,7 +1,7 @@
 import { BUSH_REVEAL_SEC } from './bush';
-import { blockedByProtect, dodgeAttack, KYUREM_BASIC_DR_DURATION, mitigate, SAFEGUARD_BASIC_HIT_COST } from './combat';
+import { blockedByProtect, dodgeAttack, isSacredSwordActive, KYUREM_BASIC_DR_DURATION, mitigate, SACRED_SWORD_ASPD_MULT, SACRED_SWORD_ATK_MULT, SAFEGUARD_BASIC_HIT_COST } from './combat';
 import { PROTECT_BASIC_COST } from './constants';
-import { boostOutgoing, onCrit } from './passives';
+import { boostOutgoing, justiceHeartPhysicalMult, onCrit } from './passives';
 import type { SkillHost } from './skills';
 import type { Unit } from './types';
 
@@ -20,8 +20,9 @@ export type BasicAttackHost = Pick<SkillHost, 'units' | 'hitOccurred' | 'random'
 function resetAttackCooldown(u: Unit, nowSec: number) {
   const cdr = Math.min(0.75, Math.max(0, u.stats.cooldownReduction));
   const isDragonDanceBuff = u.dragonDanceUntil && nowSec < u.dragonDanceUntil;
+  const sacredSwordMult = isSacredSwordActive(u, nowSec) ? SACRED_SWORD_ASPD_MULT : 1.0;
   const auraSlow = u.auraSlow ?? 0;
-  const effectiveAttackSpeed = Math.max(0.1, u.stats.attackSpeed * (isDragonDanceBuff ? 1.25 : 1.0) * (1 - auraSlow));
+  const effectiveAttackSpeed = Math.max(0.1, u.stats.attackSpeed * (isDragonDanceBuff ? 1.25 : 1.0) * sacredSwordMult * (1 - auraSlow));
   u.cd = (1 / effectiveAttackSpeed) * (1 - cdr);
 }
 
@@ -31,9 +32,12 @@ function applyBasicHit(host: BasicAttackHost, attacker: Unit, target: Unit, nowS
   if (blockedByProtect(target, nowSec, PROTECT_BASIC_COST)) return;
 
   const effectiveArmor = Math.max(0, target.stats.armor * (1 - Math.min(1, attacker.stats.armorPierce)));
-  let physical = attacker.stats.physicalAttack;
+  let physical = attacker.stats.physicalAttack * justiceHeartPhysicalMult(attacker);
   if (attacker.dragonDanceUntil && nowSec < attacker.dragonDanceUntil) {
     physical *= 1.4;
+  }
+  if (isSacredSwordActive(attacker, nowSec)) {
+    physical *= SACRED_SWORD_ATK_MULT;
   }
   if (attacker.stats.critRate > 0 && host.random() < attacker.stats.critRate) {
     physical *= attacker.stats.critDamage;

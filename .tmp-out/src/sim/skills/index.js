@@ -25,6 +25,9 @@ const iceBeam_1 = require("./iceBeam");
 const moonlight_1 = require("./moonlight");
 const safeguard_1 = require("./safeguard");
 const psychic_1 = require("./psychic");
+const hydroPump_1 = require("./hydroPump");
+const secretSword_1 = require("./secretSword");
+const sacredSword_1 = require("./sacredSword");
 const whirlwind_1 = require("./whirlwind");
 var dash_1 = require("./dash");
 Object.defineProperty(exports, "updateDash", { enumerable: true, get: function () { return dash_1.updateDash; } });
@@ -58,6 +61,9 @@ const SKILL_MODULES = [
     moonlight_1.moonlight,
     safeguard_1.safeguard,
     psychic_1.psychic,
+    hydroPump_1.hydroPump,
+    secretSword_1.secretSword,
+    sacredSword_1.sacredSword,
 ];
 const BY_ID = new Map(SKILL_MODULES.map((m) => [m.id, m]));
 /**

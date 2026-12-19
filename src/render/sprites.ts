@@ -9,6 +9,7 @@ import { REGIGIGAS_SHEETS } from './spriteData/regigigasSheets';
 import { DIO_SHEETS } from './spriteData/dioSheets';
 import { BLACK_KYUREM_SHEETS } from './spriteData/blackKyuremSheets';
 import { CRESSELIA_SHEETS } from './spriteData/cresseliaSheets';
+import { KELDEO_SHEETS } from './spriteData/keldeoSheets';
 
 export interface Pose {
   dx: number;  // dịch ngang (thế giới)
@@ -26,6 +27,9 @@ export interface RenderSprite {
   drawSize: number;
   pose: Pose;
   flip: number;
+  dir?: number;
+  action?: string;
+  frameIdx?: number;
   shadowScale: number;
   beam?: {
     x1: number;
@@ -61,6 +65,7 @@ export const SHEETS_BY_DEF: Record<string, Record<string, SheetMeta>> = {
   dio: DIO_SHEETS,
   black_kyurem: BLACK_KYUREM_SHEETS,
   cresselia: CRESSELIA_SHEETS,
+  keldeo: KELDEO_SHEETS,
 };
 
 // ---- Cache hình ảnh SkImage đã giải mã từ base64 ----
@@ -327,7 +332,7 @@ const track = new Map<number, UnitTrack>();
 
 export const resetSpriteAnim = () => track.clear();
 /** Nhân vật đi bộ nặng nề (không bay lơ lửng): bỏ nhấp nhô/xoay/co giãn của pose, chỉ giữ giật khi trúng đòn và lao tới khi đấm. */
-const STEADY_POSE_DEFS = new Set(['regigigas', 'dio', 'black_kyurem']);
+const STEADY_POSE_DEFS = new Set(['regigigas', 'dio', 'black_kyurem', 'keldeo']);
 /** Hệ số thu nhỏ Dio + The World khi đang tung Muda (-15%). Dùng chung cho sprite (sprites.ts) và VFX (mudaBarrage.tsx). */
 export const MUDA_SCALE = 0.85;
 /** Hệ số thu nhỏ cỡ vẽ cơ bản của Dio (-20%). Chỉ ảnh hưởng hình ảnh, không đổi `size` va chạm trong units.json. */
@@ -337,6 +342,7 @@ export const spriteDrawSize = (defId: string) => {
   if (!hasSprite(defId)) return 0;
   if (defId === 'dio') return 48 * DIO_BASE_SCALE; // 38.4 (nhỏ hơn Regigigas 20%)
   if (defId === 'black_kyurem') return 64; // hover.fw = 104 -> k ≈ 0.615, tương đương Lugia/Rayquaza (48/80 = 0.6)
+  if (defId === 'keldeo') return 48 * 0.93; // giảm kích thước vẽ 7%
   return 48;
 };
 export const spriteCells = (defId: string) => (hasSprite(defId) ? 80 : 1);
@@ -440,7 +446,7 @@ export function spritePose(u: Unit, now: number): Pose {
 /**
  * Lấy toàn bộ thông tin vẽ sprite động cho unit (frame hình ảnh, kích thước, tư thế, hướng, đòn đánh và hiệu ứng tia năng lượng)
  */
-export function getUnitSprite(u: Unit, now: number, allUnits?: Unit[], tinted = false): RenderSprite | null {
+export function getUnitSprite(u: Unit, now: number, allUnits?: Unit[], tinted = false, unitById?: ReadonlyMap<number, Unit>): RenderSprite | null {
   if (!hasSprite(u.defId)) return null;
 
   // Cập nhật trạng thái chuyển động & máu của unit
@@ -465,8 +471,9 @@ export function getUnitSprite(u: Unit, now: number, allUnits?: Unit[], tinted = 
   tr.x = u.x;
   tr.y = u.y;
 
-  // Nhận diện mục tiêu đang nhắm đến
-  const target = allUnits && u.targetId ? allUnits.find((e) => e.id === u.targetId && e.alive) : null;
+  // Nhận diện mục tiêu đang nhắm đến (ưu tiên tra Map O(1) nếu có)
+  const rawTarget = u.targetId !== undefined ? (unitById ? unitById.get(u.targetId) : allUnits?.find((e) => e.id === u.targetId)) : undefined;
+  const target = rawTarget && rawTarget.alive ? rawTarget : null;
   const tdx = target ? target.x - u.x : 0;
   const tdy = target ? target.y - u.y : 0;
   const tdist = target ? Math.hypot(tdx, tdy) : 0;
@@ -675,6 +682,9 @@ export function getUnitSprite(u: Unit, now: number, allUnits?: Unit[], tinted = 
     drawSize,
     pose,
     flip: 1, // Sheet PMD đã vẽ đủ cả 8 hướng
+    dir,
+    action,
+    frameIdx,
     shadowScale,
     beam,
   };

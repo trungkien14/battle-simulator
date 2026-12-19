@@ -52,6 +52,9 @@ Mỗi nhân vật khai báo `classes` (1-2 vai trò) trong `units.json`; class �
 | Rayquaza | Sát thủ + Pháp sư | Dragon Dance, Dragon Ascent, Earthquake, Dash; tiến hóa Mega Rayquaza khi máu ≤ 65% | Delta Stream: mỗi đòn đánh thường chí mạng giảm 0.5s hồi mọi chiêu |
 | Regigigas | Tanker + Đấu sĩ | Protect, Rock Slide, Recover | Slow Start: 8s đầu chậm -35% tốc đánh/tốc chạy, sau đó +25% công vật lý và tốc đánh |
 | Dio | Sát thủ + Đấu sĩ | Time Stop (The World), Road Roller, Teleport, Dash; đòn đánh thường là Muda (đấm liên hoàn) | Vampirism: hồi ≈ 16% sát thương gây ra bằng đòn thường Muda (còn 40% mức hồi khi máu > 80%) |
+| Black Kyurem | Đấu sĩ + Pháp sư | Freeze Shock, Fusion Bolt, Ice Beam, Dash (3 chiêu AoE sát thương lai, 40% choáng 2s) | Chilling Aura: địch trong ~60px bị giảm 30% tốc đánh và tốc chạy (giảm theo tenacity địch) |
+| Cresselia | Hỗ trợ + Pháp sư | Moonlight (hồi nhóm), Safeguard (khiên giảm khống chế), Psychic, Dash | Lunar Aura: mỗi giây hồi 0.5% máu tối đa cho bản thân và 1 đồng đội yếu máu nhất trong 90px |
+| Keldeo | Xạ thủ + Đấu sĩ | Sacred Sword (tự cường hóa 6s), Secret Sword, Hydro Pump, Dash | Justice Heart: mỗi lần bị đánh +4% công vật lý, tối đa 5 tầng, hết sau 6s |
 
 Chi tiết từng chiêu và nội tại xem `docs/units/` và `docs/passives.md`; chỉ số gốc xem `src/data/units.json`.
 
@@ -59,14 +62,19 @@ Chi tiết từng chiêu và nội tại xem `docs/units/` và `docs/passives.md
 - **Chọn mục tiêu:** giữ mục tiêu 2.5s, ưu tiên theo khoảng cách, % máu và class người đánh; bỏ qua địch đang miễn 100% sát thương.
 - **Tiền tuyến / hậu tuyến:** hậu tuyến (pháp sư, xạ thủ, hỗ trợ) không vượt tiền tuyến; sát thủ chờ tín hiệu ra tay.
 - **Che chắn (peel):** tiền tuyến lao vào địch đang áp sát hậu tuyến đồng đội.
-- **Rút lui hồi phục:** máu thấp thì rút về phía đồng đội rồi nghỉ (tanker không rút).
+- **Rút lui hồi phục:** máu dưới 30% thì rút về phía đồng đội, quay lại đánh khi máu ≥ 50% hoặc hết thời gian rút (không còn trạng thái nghỉ). Tanker và Pháp sư + Tanker (Lugia) không rút.
 - **Giãn đội hình** khi thiên thạch sắp rơi; **né chủ động** vùng nguy hiểm của chiêu thức.
 - **Di chuyển tầm xa:** orbit + kiting, giữ sát mép tầm đánh; cận chiến đi thẳng vào mục tiêu.
+- **Kế hoạch theo đội:** mỗi đội tại một thời điểm chỉ chạy một kế hoạch: **Blitzkrieg** (đột phá dải yếu nhất của địch) hoặc **Pincer** (gọng kìm bọc sườn, trung tâm giữ trục giữa). **Defend** (đội yếu thế) hiện mới là nhãn, chưa có luật đi riêng. Nút "Kế hoạch" trên UI vẽ mũi tên/dải yếu lên sân. Ngoài ra có AI mai phục trong bụi cỏ và pha tập hợp vào bụi đầu trận.
+- **Đội trưởng & Phẩm chất:** đầu trận mỗi nhóm cùng loại (≥ 2 quân) có 1 Đội trưởng (+15% máu tối đa), quân còn lại nhận 1 trong 4 phẩm chất (chỉ đổi chỉ số, theo seed nên replay vẫn tất định).
 
 ### Chiến trường
 - **Thiên thạch:** rơi dày dần theo thời gian trận, sát thương tăng dần; sau 2 phút rơi 2 viên cùng lúc.
 - **Chướng ngại vật:** đá tròn xuất hiện có cảnh báo, chặn di chuyển và hất văng.
-- **Trình diễn căng thẳng:** slow-mo, camera bám cặp cuối, nhạc dồn dập (chỉ ảnh hưởng trình diễn, không đổi kết quả sim).
+- **Trình diễn căng thẳng:** camera tự bám cặp cuối, nhạc dồn dập (chỉ ảnh hưởng trình diễn, không đổi kết quả sim; slow-mo đã bỏ).
+- **Nhịp trận 3 hồi:** hồi 2 (25-45s) quân chạy/đánh nhanh hơn 20% và hồi chiêu/mana nhanh hơn 25%; hồi 3 (từ 45s) sát thương gây ra tăng dần 2%/giây, tối đa +80%.
+- **Địa hình & bụi cỏ:** mục "🎛 Tùy chọn" sinh núi, sông, hồ không thể đi qua (quân tự tìm đường vòng) cùng bụi cỏ để ẩn nấp; sân mặc định trống. Thiên thạch có thể phá bụi và tạo hố làm chậm. Nút "☄ Sự kiện" bật/tắt thiên thạch và đá tự sinh.
+- **Bảng thống kê cuối trận:** sát thương, sát thương nhận, hồi máu từng quân, chấm điểm theo vai trò (class) và MVP mỗi đội.
 - **Né đòn, Protect theo số đòn, Time Stop** (đóng băng quân trong vùng, sprite chuyển xám xanh).
 
 ### Phản hồi thị giác & âm thanh
@@ -79,7 +87,7 @@ Chi tiết từng chiêu và nội tại xem `docs/units/` và `docs/passives.md
 
 ## 🎮 Điều khiển
 
-- **Vuốt ngang màn hình:** dịch camera trên chiến trường rộng 1600 × 360.
+- **Vuốt màn hình:** dịch camera trên chiến trường rộng 1600 × 720 (vuốt 2 chiều, khung nhìn cao 360). **Zoom 2 ngón:** từ vừa khít màn hình (thấy trọn sân) đến 2.5 lần.
 - **Kéo quân sát mép màn hình (90px):** camera tự cuộn.
 - **Nút "Đặt quân":** mở/đóng khay thẻ nhân vật. **Giữ và kéo thẻ** lên sân; đội quyết định bằng vị trí thả (nửa trái = Xanh, nửa phải = Đỏ).
 - **Nút "Bắt đầu":** dỡ tường đá ở giữa, bắt đầu trận.

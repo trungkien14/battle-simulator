@@ -36,7 +36,7 @@ export const METEOR_LEAD_BIAS = 0.35; // Khi chọn quân làm tâm rơi: quân 
 export const METEOR_STUN_DURATION = 0.6; // Thời gian choáng khi trúng đòn va chạm (giây)
 export const METEOR_DOUBLE_AFTER_SEC = 120; // Từ mốc này (giây kể từ lúc bắt đầu trận, 2 phút) mỗi lần thiên thạch rơi là 2 viên CÙNG LÚC (chu kỳ rơi giữ nguyên)
 export const METEOR_START_SEC = 27; // Thiên thạch chỉ BẮT ĐẦU rơi từ giây này (viên đầu tiên sinh đúng mốc này); cũng là gốc thời gian tăng sát thương (meteorDamageFrac)
-export const METEOR_CROWD_SIDE_BONUS = 1.2; // Bonus xác suất TỐI ĐA cho BÊN ĐÔNG HƠN (nhiều quân sống hơn); bonus thực = 1.2 x |n0-n1|/(n0+n1): 10v9 ~ +6 điểm %, 2:1 ~ +40, 10v1 ~ +98 (bị trần METEOR_CROWD_SIDE_MAX_PROB chặn; chỉ áp nhánh nhắm theo quân 90%). Phiên 255: 0.4 -> 0.8 (trước đó 0.07 cố định); Phiên 279: 0.8 -> 1.2
+export const METEOR_CROWD_SIDE_BONUS = 1.4; // Bonus xác suất TỐI ĐA cho BÊN ĐÔNG HƠN (nhiều quân sống hơn); bonus thực = 1.4 x |n0-n1|/(n0+n1): 10v9 ~ +7 điểm %, 2:1 ~ +47, 10v1 ~ +115 (bị trần METEOR_CROWD_SIDE_MAX_PROB chặn; chỉ áp nhánh nhắm theo quân 90%). Phiên 255: 0.4 -> 0.8 (trước đó 0.07 cố định); Phiên 279: 0.8 -> 1.2; Phiên 283: 1.2 -> 1.4
 export const METEOR_CROWD_SIDE_MAX_PROB = 1; // Trần xác suất bên đông sau khi cộng thêm; Phiên 255: 0.95 -> 1 (bên đông có thể chắc chắn bị chọn ở nhánh nhắm theo quân 80%)
 
 export const METEOR_CROWD_DAMAGE_BONUS = 0.25; // Dame thiên thạch cộng thêm cho BÊN ĐÔNG HƠN, KHÔNG tính vào trần METEOR_DAMAGE: thêm = maxHp x 0.25 x |n0-n1|/(n0+n1) (10v9 ~ +1.3% maxHp, 2:1 ~ +8.3%, 10v1 ~ +20%, tối đa +25%; Phiên 277: 0.2 -> 0.25); cộng vào sau trần rồi mới qua mitigate. Bên ít quân không bị cộng. Phiên 255
@@ -48,6 +48,8 @@ export const METEOR_SCALE_MIN_GAP = 5; // Phiên 258: cơ chế SCALE (dame cộ
 export const METEOR_GAP_SMALL_MAX = 3; // Ngoại lệ "123 với 789": bên ít quân có 1..3 quân VÀ bên đông có METEOR_GAP_BIG_MIN..METEOR_GAP_BIG_MAX quân thì vẫn cho rơi dù chênh < METEOR_GAP_MIN
 export const METEOR_GAP_BIG_MIN = 7;
 export const METEOR_GAP_BIG_MAX = 9;
+export const METEOR_GAP_RATIO_MIN = 2; // Phiên 282: ngoại lệ "tỉ lệ": bên ít quân >= 1 VÀ bên đông >= bấy nhiêu lần bên ít thì vẫn cho rơi dù chênh < METEOR_GAP_MIN (3v1, 4v2, 5v2, 6v3); thiên thạch nhắm bên đông (METEOR_CROWD_SIDE_BONUS) để bên yếu có cửa lật kèo
+export const METEOR_GAP_RATIO_MIN_DIFF = 2; // Ngoại lệ tỉ lệ cần thêm chênh tuyệt đối >= bấy nhiêu (loại 2v1: chênh 1 quá nhỏ, thiên thạch lại làm bên yếu chịu thiệt)
 export const METEOR_GAP_EXTRA_MAX = 2; // Chênh tối đa: mỗi đợt rơi thêm tối đa bấy nhiêu viên (giảm từ 3 -> 2 để đồng bộ với Di sản Lv1-3)
 export const METEOR_GAP_INTERVAL_MIN_SCALE = 0.3; // Phiên 277: 0.35 -> 0.3. Chênh tối đa: chu kỳ giữa hai đợt nhân hệ số này (nhân tiếp với meteorIntervalScale theo thời gian trận)
 export const METEOR_GAP_INTERVAL_FLOOR = 2.2; // Sàn chu kỳ (giây) sau mọi hệ số (nâng từ 1.2 -> 2.2 khi kết hợp Di sản Lv1-3)

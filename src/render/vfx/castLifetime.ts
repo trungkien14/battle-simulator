@@ -28,6 +28,9 @@ export function castMaxAge(ev: SkillCastEvent): number {
     case 'freeze_shock': return 1.6;
     case 'fusion_bolt': return 1.65;
     case 'ice_beam': return 0.85;
+    case 'hydro_pump': return 0.75;
+    case 'secret_sword': return 0.65;
+    case 'sacred_sword': return 0.7;
     case 'kyurem_basic_aoe': return 0.45;
     default: return 0.65;
   }

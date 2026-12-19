@@ -21,6 +21,9 @@ import { iceBeam } from './iceBeam';
 import { moonlight } from './moonlight';
 import { safeguard } from './safeguard';
 import { psychic } from './psychic';
+import { hydroPump } from './hydroPump';
+import { secretSword } from './secretSword';
+import { sacredSword } from './sacredSword';
 import type { SkillHost, SkillModule } from './skillTypes';
 import { whirlwind } from './whirlwind';
 
@@ -55,6 +58,9 @@ const SKILL_MODULES: SkillModule[] = [
   moonlight,
   safeguard,
   psychic,
+  hydroPump,
+  secretSword,
+  sacredSword,
 ];
 
 const BY_ID = new Map<string, SkillModule>(SKILL_MODULES.map((m) => [m.id, m]));

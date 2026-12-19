@@ -11,8 +11,9 @@ const passives_1 = require("./passives");
 function resetAttackCooldown(u, nowSec) {
     const cdr = Math.min(0.75, Math.max(0, u.stats.cooldownReduction));
     const isDragonDanceBuff = u.dragonDanceUntil && nowSec < u.dragonDanceUntil;
+    const sacredSwordMult = (0, combat_1.isSacredSwordActive)(u, nowSec) ? combat_1.SACRED_SWORD_ASPD_MULT : 1.0;
     const auraSlow = u.auraSlow ?? 0;
-    const effectiveAttackSpeed = Math.max(0.1, u.stats.attackSpeed * (isDragonDanceBuff ? 1.25 : 1.0) * (1 - auraSlow));
+    const effectiveAttackSpeed = Math.max(0.1, u.stats.attackSpeed * (isDragonDanceBuff ? 1.25 : 1.0) * sacredSwordMult * (1 - auraSlow));
     u.cd = (1 / effectiveAttackSpeed) * (1 - cdr);
 }
 /** Áp dụng một lần đánh thường lên `target` (né -> Protect -> sát thương vật lý/phép -> `mitigate` -> hút máu). */
@@ -22,9 +23,12 @@ function applyBasicHit(host, attacker, target, nowSec) {
     if ((0, combat_1.blockedByProtect)(target, nowSec, constants_1.PROTECT_BASIC_COST))
         return;
     const effectiveArmor = Math.max(0, target.stats.armor * (1 - Math.min(1, attacker.stats.armorPierce)));
-    let physical = attacker.stats.physicalAttack;
+    let physical = attacker.stats.physicalAttack * (0, passives_1.justiceHeartPhysicalMult)(attacker);
     if (attacker.dragonDanceUntil && nowSec < attacker.dragonDanceUntil) {
         physical *= 1.4;
+    }
+    if ((0, combat_1.isSacredSwordActive)(attacker, nowSec)) {
+        physical *= combat_1.SACRED_SWORD_ATK_MULT;
     }
     if (attacker.stats.critRate > 0 && host.random() < attacker.stats.critRate) {
         physical *= attacker.stats.critDamage;

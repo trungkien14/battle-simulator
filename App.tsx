@@ -25,6 +25,7 @@ const PORTRAITS: Record<string, any> = {
   dio: require('./assets/units/dio/portrait.png'),
   black_kyurem: require('./assets/units/black_kyurem/portrait.png'),
   cresselia: require('./assets/units/cresselia/portrait.png'),
+  keldeo: require('./assets/units/keldeo/portrait.png'),
 };
 /**
  * Căn khung riêng cho chân dung có mặt lệch tâm (ảnh gốc 64x64, không sửa được file): phóng `zoom` lần quanh tâm rồi dời để
@@ -35,13 +36,18 @@ const PORTRAIT_FRAMING: Record<string, { zoom: number; cx: number; cy: number }>
   dio: { zoom: 1.3, cx: 38, cy: 38 },
 };
 function Portrait({ id, size, radius = 4 }: { id: string; size: number; radius?: number }) {
+  const src = PORTRAITS[id];
+  if (!src) {
+    const def = INITIAL_DEFS.find((d) => d.id === id);
+    return <View style={{ width: size, height: size, borderRadius: radius, backgroundColor: def?.color ?? '#38bdf8' }} />;
+  }
   const f = PORTRAIT_FRAMING[id];
   const tx = f ? -((f.cx - 32) / 64) * size * f.zoom : 0;
   const ty = f ? -((f.cy - 32) / 64) * size * f.zoom : 0;
   return (
     <View style={{ width: size, height: size, borderRadius: radius, overflow: 'hidden' }}>
       <RNImage
-        source={PORTRAITS[id]}
+        source={src}
         style={{ width: size, height: size, transform: f ? [{ translateX: tx }, { translateY: ty }, { scale: f.zoom }] : undefined }}
       />
     </View>
@@ -280,10 +286,13 @@ export default function App() {
 
       if (sim.phase === 'fighting') {
         acc += dt;
-        while (acc >= DT) {
+        let steps = 0;
+        while (acc >= DT && steps < 2) {
           sim.step(DT);
           acc -= DT;
+          steps++;
         }
+        if (acc >= DT) acc = 0; // chặn vòng xoáy tụt FPS khi khung hình bị trễ trên thiết bị yếu
         dirty = true;
         // Chữ nổi khi một đội chuyển sang kế hoạch mới (chỉ đọc sim; chuyển về 'none' thì không báo)
         for (const team of [0, 1] as Team[]) {

@@ -7,9 +7,13 @@
 4. Mỗi dòng Sổ việc: việc | vì sao | file/vị trí | ưu tiên.
 5. Kiến trúc/quyết định thiết kế -> CONTEXT.md, không ghi ở đây.
 
-## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 280
+## 1. SỔ VIỆC (NGUỒN SỰ THẬT DUY NHẤT) — cập nhật lần cuối: Phiên 291
 
 ### A. Nợ KIỂM CHỨNG (làm trước khi thêm tính năng)
+- [A60] CHƯA KIỂM CHỨNG: Sacred Sword (Keldeo) thời gian tác dụng 6.5s -> 6s (`SACRED_SWORD_DURATION`; hồi chiêu 9.5s không đổi). Đã đọc lại file; CHƯA rà nơi khác có thể hardcode 6.5 (VFX trong `BattleCanvas.tsx`, docs `keldeo.md`). Cần: `npm run typecheck` + xem 1 trận có Keldeo (VFX sừng kiếm tắt đúng lúc hết buff, không nháy lệch). | rủi ro thấp (chỉ số liệu) | `src/sim/skills/sacredSword.ts` | THẤP
+- [A59] CHƯA KIỂM CHỨNG: `METEOR_CROWD_SIDE_BONUS` 1.2 -> 1.4 (thiên thạch dễ rơi vào bên đông hơn khi chênh quân; chỉ đổi hằng số, không đổi số lần gọi rng). Lưu ý: ca chênh lớn (3v1, 5v2) đã gần/chạm trần xác suất 1 nên gần như không đổi; tác dụng rõ ở chênh vừa (10v8: +11 -> +13 điểm %). Cần: `npm run typecheck` + xem trận chênh vừa. | rủi ro thấp | `src/sim/constants.ts` | THẤP
+- [A58] CHƯA KIỂM CHỨNG: cổng chênh quân thêm ngoại lệ TỈ LỆ (3v1, 4v2, 5v2, 6v3 vẫn rơi thiên thạch để bên yếu có cửa lật kèo): bên đông >= `METEOR_GAP_RATIO_MIN` (2) x bên ít VÀ chênh >= `METEOR_GAP_RATIO_MIN_DIFF` (2), bên ít >= 1. Đã đọc lại call site trong `step()` (chênh nhỏ -> severity 0, rơi mức gốc; thiên thạch vẫn nhắm bên đông qua `METEOR_CROWD_SIDE_BONUS`, dame cộng thêm tối đa +12.5% maxHp ở 3v1). Cần: `npm run typecheck` + xem trận 3v1/5v2 (thiên thạch rơi vào bên đông, bên ít có cơ hội lật). Chưa chạy. Nếu quá mạnh: tăng RATIO_MIN lên 2.5/3 hoặc giảm dame bonus. | rủi ro thấp (chỉ số liệu, đổi chuỗi rng ở trận chênh nhỏ) | `src/sim/sim.ts` (`isMeteorAllowedByArmyGap`), `src/sim/constants.ts` | THẤP
+- [A57] CHƯA KIỂM CHỨNG: hố thiên thạch làm chậm mạnh hơn: `SLOW_ZONE_SLOW` 0.5 -> 0.65 (quân trong hố còn 35% tốc chạy; không đổi rng/bán kính/tuổi thọ). Cần: `npm run typecheck` + xem 1 trận có thiên thạch (quân trong hố bò rõ hơn, không kẹt/rung ở biên hố). Chưa đọc lại nơi dùng `slowZoneMult` trong `sim.ts` (chỉ sửa hằng số). Muốn chậm hơn nữa: tăng `SLOW_ZONE_LIFE`/`SLOW_ZONE_RADIUS_FRAC`. | rủi ro thấp (chỉ số liệu) | `src/sim/slowZone.ts` | THẤP
 - [A56] CHƯA KIỂM CHỨNG: `METEOR_CROWD_SIDE_BONUS` 0.8 -> 1.2 (thiên thạch dễ rơi vào bên đông hơn khi chênh quân; đã đọc `spawnMeteor` trong sim.ts: pNew = pBig + BONUS x |n0-n1|/(n0+n1), trần MAX_PROB 1, chỉ áp nhánh nhắm theo quân 90%; số lần gọi rng không đổi). Cần: `npm run typecheck` + xem 1 trận chênh quân (vd 20v10: bên đông bị rơi trúng rõ hơn). Lưu ý cổng chênh quân (METEOR_GAP_MIN) vẫn quyết định có rơi hay không. | rủi ro thấp (chỉ số liệu; đổi chuỗi rng nên replay cũ lệch) | `src/sim/constants.ts` | THẤP
 - [A55] CHƯA KIỂM CHỨNG: chấm điểm theo vai trò (`SCORE_WEIGHTS_BY_CLASS` theo class CHÍNH: xạ thủ .8/.1/.1, sát thủ .75/.15/.1, pháp sư .7/.1/.2, đấu sĩ .55/.35/.1, tanker .25/.65/.1, hỗ trợ .15/.2/.65; thứ tự dealt/taken/healed). Cần: `npm run typecheck` (đặc biệt `u.classes?.[0]` cùng kiểu `UnitClass`) + xem bảng điểm 1 trận có Regigigas/Cresselia. Phiên 280: ĐÃ trộn class phụ (chính 2/3 + phụ 1/3, `SCORE_SECONDARY_CLASS_MULT` 0.5; vd Lugia mage+tank = dealt .55/taken .28/healed .13, Cresselia support+mage = dealt .33/taken .17/healed .50). | rủi ro thấp (thuần hiển thị) | `src/sim/battleStats.ts` | THẤP
 - [A54] CHƯA KIỂM CHỨNG: `METEOR_GAP_INTERVAL_MIN_SCALE` 0.35 -> 0.3 (thiên thạch rơi nhanh hơn khi chênh quân lớn). Lưu ý: sàn `METEOR_GAP_INTERVAL_FLOOR` 2.2s vẫn chặn, nên hiệu quả rõ nhất đầu/giữa trận (~27-60s), cuối trận chênh tối đa gần như không đổi; muốn nhanh hơn nữa phải hạ sàn (đã nâng 1.2->2.2 cố ý vì Di sản). Cần: `npm run typecheck` + xem trận chênh lớn. | rủi ro thấp | `src/sim/constants.ts` | THẤP
@@ -18,8 +22,9 @@
 - [A51] CHƯA KIỂM CHỨNG: siết điểm (Phiên 275) = đổi hằng số `SCORE_*` trong `battleStats.ts` (CURVE 1.5->2, W_DEALT 0.6, W_TAKEN 0.15, ALIVE_BONUS 1.5; trần 20 giữ). Cần: typecheck + xem bảng điểm 1 trận thật (MVP còn hợp lý, điểm quân thường thấp hơn trước). Lệnh: `npm run typecheck`. | rủi ro thấp (thuần hiển thị) | `src/sim/battleStats.ts` | THẤP
 
 ### B. Tính năng/cải tiến CHƯA LÀM (chỉ làm khi bạn yêu cầu, từng cái một)
+- [B28] Keldeo (Xạ thủ + Đấu sĩ): CODE ĐÃ CÓ (units.json, 3 module chiêu, passive, sprite `keldeoSheets.ts`/`keldeoHorn.ts`); ghi chú "CHƯA LÀM code" cũ đã lỗi thời (Phiên 288). Hồ sơ `docs/units/keldeo.md` viết Phiên 288 (bản nháp Phiên 281 KHÔNG có trên đĩa). Còn lại: mục 7 hồ sơ nêu 4 chỗ chưa đối chiếu (buff 30%/tốc đánh áp vào đòn thường, Justice Heart với đòn thường, key hoạt ảnh, VFX hardcode 6.5s). | chỉ tài liệu | `docs/units/keldeo.md` | THẤP
 - [B13] Bùng nổ `castEvents` (Dio 100v100 đỉnh 1,478 event, seed 23757): giới hạn/gộp event spam ở phía sim, không chỉ ở render. | gây áp lực bộ nhớ + duyệt mảng | `src/sim/sim.ts` (lọc `castEvents` ở đầu `step`) | TRUNG BÌNH
-- [B12] Thiếu hồ sơ `docs/units/black_kyurem.md`; chưa kiểm `readme.md` + `docs/passives.md` đã có Black Kyurem/passive `chilling_aura` chưa (Phiên 188 chỉ ghi 6 nhân vật). [THẤP]
+- [B12] CÒN DỞ (thu hẹp, Phiên 291): hồ sơ black_kyurem (mục 8) và nơi áp `computeAuraSlow` ĐÃ đối chiếu code. Chỉ còn các chỗ "chưa đối chiếu" cuối `docs/units/cresselia.md` (mục 7) và `docs/units/keldeo.md` (mục 7; trùng B28). | chỉ tài liệu | `docs/units/` | THẤP
 
 ### C. Quyết định hành vi đang mở (chốt khi xem trận)
 
@@ -59,5 +64,20 @@
 - Phiên 278: Chấm điểm theo vai trò: trọng số dealt/taken/healed theo class chính trong `battleStats.ts` (A55).
 - Phiên 279: Tăng xác suất thiên thạch rơi vào bên đông: `METEOR_CROWD_SIDE_BONUS` 0.8 -> 1.2 trong `constants.ts` (A56).
 - Phiên 280: Chấm điểm trộn class phụ vào trọng số (chính 2/3 + phụ 1/3) trong `battleStats.ts` (A55).
+- Phiên 281: Hố thiên thạch làm chậm mạnh hơn: `SLOW_ZONE_SLOW` 0.5 -> 0.65 trong `slowZone.ts` (A57).
+- Phiên 282: Thiên thạch rơi cả khi chênh quân nhỏ nhưng tỉ lệ lớn (3v1, 5v2) qua ngoại lệ tỉ lệ trong `isMeteorAllowedByArmyGap` (A58).
+- Phiên 283: Tăng nhẹ xác suất thiên thạch rơi vào bên đông: `METEOR_CROWD_SIDE_BONUS` 1.2 -> 1.4 (A59).
+- Phiên 284: Viết `docs/units/black_kyurem.md` (chỉ số, buff class, Chilling Aura, 3 chiêu, giảm sát thương riêng) theo code hiện tại; B12 thu hẹp còn passives.md/readme/Cresselia.
+- Phiên 285: Bổ sung 3 passive (Chilling Aura, Lunar Aura, Justice Heart) vào `docs/passives.md`; B12 còn readme.md + hồ sơ Cresselia.
+- Phiên 286: Viết `docs/units/cresselia.md` (chỉ số, buff class, Lunar Aura, Moonlight/Safeguard/Psychic/Dash); B12 còn kiểm readme.md.
+- Phiên 287: Giảm thời gian Sacred Sword của Keldeo 6.5s -> 6s trong `sacredSword.ts` (A60).
+- Phiên 288: Viết `docs/units/keldeo.md` (chỉ số, buff class, Justice Heart, Sacred Sword 6s/Secret Sword/Hydro Pump/Dash); xác minh `onHitTakenPassive` gọi trong `mitigate`.
+- Phiên 289: Bổ sung Black Kyurem, Cresselia, Keldeo vào bảng nhân vật trong `README.md` (B12 thu hẹp); phát hiện README lỗi thời ở 4 mục (B29).
+- Phiên 290: Rà `README.md` đối chiếu `CONTEXT.md`: 4 mục lỗi thời của B29 đã được sửa đúng từ trước (không cần sửa thêm); đóng B29.
+- Phiên 291: Đối chiếu `docs/units/black_kyurem.md` với `basicAttack.ts`/`sim.ts`/`passives.ts`: viết lại mục 8 (đòn thường AoE, nơi áp aura, ngoại lệ Dio Muda) và sửa câu không cộng dồn ở mục 3 (B12 thu hẹp).
+
+## 3. ĐÃ ĐÓNG
+- [B29] README.md lỗi thời 4 mục (slow-mo, nghỉ sau rút lui, sân 1600 × 720 + zoom, chiến thuật/nhịp trận/Đội trưởng/địa hình/bảng thống kê): đóng Phiên 290 sau khi đọc lại README khớp CONTEXT.md. Chỉ đọc đối chiếu, tài liệu không có lệnh kiểm tra.
+
 ## Ghi chú kỹ thuật
 - Sát thương áp ngay trong tick nên thứ tự duyệt unit có ảnh hưởng nhỏ (deterministic theo id).

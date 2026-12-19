@@ -1,4 +1,5 @@
 import { clampX, clampY } from '../arena';
+import { canSee } from '../bush';
 import { RANGED_MIN_RANGE } from '../constants';
 import { WORLD } from '../types';
 import { assassinMageDiveBlocked, diveTarget } from '../tactics';
@@ -10,6 +11,9 @@ const ENGAGE_SUPPORT_RADIUS = 90;
 /** Biên (px) cộng vào tầm đánh khi xét một kẻ địch có “với tới” điểm đáp hay không (kẻ địch còn tiến lại được). */
 const ENGAGE_THREAT_MARGIN = 30;
 
+const ENGAGE_SUPPORT_RADIUS_SQ = ENGAGE_SUPPORT_RADIUS * ENGAGE_SUPPORT_RADIUS;
+const visibleScratch: Unit[] = [];
+
 /**
  * Dash tới (engage) chỉ an toàn khi số kẻ địch có thể đánh trúng điểm đáp <= 1 + số đồng đội đứng quanh đó.
  * Đối đầu 1-1 (1 mối đe dọa) luôn cho phép; điểm đáp nằm trong tầm của cả đội địch mà không có ai đi cùng thì bị chặn.
@@ -17,13 +21,18 @@ const ENGAGE_THREAT_MARGIN = 30;
 function engageIsSafe(host: SkillHost, u: Unit, lx: number, ly: number): boolean {
   let threats = 0;
   let support = 0;
-  for (const o of host.units) {
+  const units = host.units;
+  for (let i = 0; i < units.length; i++) {
+    const o = units[i];
     if (!o.alive || o.id === u.id) continue;
-    const d = Math.hypot(o.x - lx, o.y - ly);
+    const dx = o.x - lx;
+    const dy = o.y - ly;
+    const d2 = dx * dx + dy * dy;
     if (o.team === u.team) {
-      if (d <= ENGAGE_SUPPORT_RADIUS) support++;
-    } else if (d <= o.stats.attackRange + (o.size + u.size) / 2 + ENGAGE_THREAT_MARGIN) {
-      threats++;
+      if (d2 <= ENGAGE_SUPPORT_RADIUS_SQ) support++;
+    } else {
+      const r = o.stats.attackRange + (o.size + u.size) / 2 + ENGAGE_THREAT_MARGIN;
+      if (d2 <= r * r) threats++;
     }
   }
   return threats <= 1 + support;
@@ -39,28 +48,34 @@ function engageIsSafe(host: SkillHost, u: Unit, lx: number, ly: number): boolean
 export function updateDash(host: SkillHost, u: Unit, nowSec: number) {
   const dashSk = u.skills?.find((s) => s.id === 'dash');
   if (!dashSk || u.chargingSkill || u.mana < dashSk.manaCost || (u.skillCds?.[dashSk.id] ?? 0) > 0) return;
-  const visible = host.visibleEnemies(u, nowSec);
-  if (visible.length < 1) return;
-  let foe = visible[0];
-  let minD2 = (foe.x - u.x) ** 2 + (foe.y - u.y) ** 2;
-  for (let i = 1; i < visible.length; i++) {
-    const e = visible[i];
-    const d2 = (e.x - u.x) ** 2 + (e.y - u.y) ** 2;
+  visibleScratch.length = 0;
+  let foe: Unit | null = null;
+  let minD2 = Infinity;
+  const units = host.units;
+  for (let i = 0; i < units.length; i++) {
+    const e = units[i];
+    if (!e.alive || e.team === u.team || !canSee(u, e, nowSec)) continue;
+    visibleScratch.push(e);
+    const dx = e.x - u.x;
+    const dy = e.y - u.y;
+    const d2 = dx * dx + dy * dy;
     if (d2 < minD2) {
       minD2 = d2;
       foe = e;
     }
   }
+  if (!foe) return;
+  const visible = visibleScratch;
 
   const fdx = foe.x - u.x;
   const fdy = foe.y - u.y;
-  const fd = Math.hypot(fdx, fdy) || 0.0001;
+  const fd = Math.sqrt(fdx * fdx + fdy * fdy) || 0.0001;
   const reachD = u.stats.attackRange + (u.size + foe.size) / 2;
   // Lao tới (engage) nhắm mục tiêu chiến thuật cho Sát thủ + Pháp sư (diveTarget); lùi/thoát thân vẫn tính theo địch gần nhất `foe`
   const eng = diveTarget(u, visible, foe);
   const edx = eng.x - u.x;
   const edy = eng.y - u.y;
-  const ed = Math.hypot(edx, edy) || 0.0001;
+  const ed = Math.sqrt(edx * edx + edy * edy) || 0.0001;
   const ereachD = u.stats.attackRange + (u.size + eng.size) / 2;
   const isRanged = u.stats.attackRange >= RANGED_MIN_RANGE; // Lugia (100) và Ho-oh (112.5) đánh xa; Charizard (65) suýt soát, vẫn engage kiểu cận chiến
   let travel = 0;

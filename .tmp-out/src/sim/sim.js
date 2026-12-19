@@ -94,6 +94,9 @@ function isMeteorAllowedByArmyGap(aliveCountTeam0, aliveCountTeam1) {
     const biggerSide = Math.max(aliveCountTeam0, aliveCountTeam1);
     if (biggerSide - smallerSide >= constants_1.METEOR_GAP_MIN)
         return true;
+    // Phiên 282: ngoại lệ tỉ lệ (3v1, 4v2, 5v2, 6v3): bên đông >= 2 lần bên ít và chênh >= 2 thì vẫn rơi để bên yếu có cửa lật kèo
+    if (smallerSide >= 1 && biggerSide >= smallerSide * constants_1.METEOR_GAP_RATIO_MIN && biggerSide - smallerSide >= constants_1.METEOR_GAP_RATIO_MIN_DIFF)
+        return true;
     return smallerSide >= 1 && smallerSide <= constants_1.METEOR_GAP_SMALL_MAX && biggerSide >= constants_1.METEOR_GAP_BIG_MIN && biggerSide <= constants_1.METEOR_GAP_BIG_MAX;
 }
 /**
@@ -207,8 +210,12 @@ class Sim {
         this.roadToggle = 0; // luân phiên đội khi tâm màn hình nằm trên dải đường giữa
         this.bushGrid = { cells: [] };
         this.bushById = new Map();
-        // Spatial hash: grids[team][cellIndex] = danh sách unit trong ô
-        this.grids = [[], []];
+        // Spatial hash: grids[team][cellIndex] = danh sách unit trong ô (khởi tạo sẵn để rebuildGrids không cấp phát mảng mới mỗi tick)
+        this.grids = [
+            Array.from({ length: COLS * ROWS }, () => []),
+            Array.from({ length: COLS * ROWS }, () => []),
+        ];
+        this.dirtyCells = [[], []];
         /** Vector dùng chung cho enemyCrowdPush (tránh cấp object mỗi tick mỗi quân). */
         this.crowdPushScratch = { x: 0, y: 0 };
         /** Có cụm bụi nào đã bị thiên thạch phá trong trận này không (để `restoreBushes` chỉ dựng lại khi cần). `applyBushFilter` đặt lại false. */
@@ -546,6 +553,10 @@ class Sim {
         }
         return null;
     }
+    /** Tra cứu quân theo id (chỉ đọc, cập nhật mỗi đầu step). */
+    get unitById() {
+        return this.byId;
+    }
     /** Mọi quân đã đặt (kể cả quân đã chết trong trận) — CHỈ ĐỌC; bảng thống kê cuối trận cần cả quân đã bị `step()` lọc khỏi `units`. */
     get allUnits() {
         return this.roster;
@@ -675,6 +686,9 @@ class Sim {
             u.protectUntil = undefined;
             u.protectCharges = undefined;
             u.dragonDanceUntil = undefined;
+            u.sacredSwordUntil = undefined;
+            u.justiceHeartStacks = undefined;
+            u.justiceHeartRemaining = undefined;
             u.clawUntil = undefined;
             u.retargetAt = undefined;
             u.orbitDir = undefined;
@@ -953,7 +967,7 @@ class Sim {
             u.timeFrozenUntil = undefined;
             const uSpeed = pace.speed * underdog[u.team].speed;
             const uRegen = pace.regen * underdog[u.team].regen;
-            (0, passives_1.updatePassive)(u, nowSec); // passive theo thời gian (Slow Start của Regigigas)
+            (0, passives_1.updatePassive)(u, nowSec, dt); // passive theo thời gian (Slow Start của Regigigas, Justice Heart của Keldeo)
             // Liên hoàn đấm Muda Muda của Dio:
             (0, dioMuda_1.updateDioMuda)(this, u, nowSec);
             if (u.mudaBarrageUntil && nowSec < u.mudaBarrageUntil) {
@@ -1142,7 +1156,7 @@ class Sim {
             }
             const dx = t.x - u.x;
             const dy = t.y - u.y;
-            const dist = Math.hypot(dx, dy) || 0.0001;
+            const dist = Math.sqrt(dx * dx + dy * dy) || 0.0001;
             const reach = u.stats.attackRange + (u.size + t.size) / 2;
             const isMelee = u.stats.attackRange < MELEE_MAX_RANGE || MELEE_WALKER_DEFS.has(u.defId);
             const contact = (u.size + t.size) / 2 + MELEE_CONTACT_PAD; // khoảng cách tâm-tâm khi cận chiến áp sát
@@ -1258,10 +1272,13 @@ class Sim {
                             if (Math.abs(ady) < 8) {
                                 ady = u.id > ally.id ? 10 : -10;
                             }
-                            const adist = Math.hypot(adx, ady);
                             // Vùng giãn cách đội hình tự nhiên (personal space ~40px) giúp quân dàn rộng trên toàn bộ chiều cao sàn đấu
                             const personalSpace = (u.size + ally.size) * 1.5 * spreadByTeam[u.team]; // > 1 khi thiên thạch sắp rơi hoặc chiêu AoE của địch đang cảnh báo -> giãn rộng hơn
-                            if (adist > 0.001 && adist < personalSpace) {
+                            if (adx >= personalSpace || adx <= -personalSpace || ady >= personalSpace || ady <= -personalSpace)
+                                continue;
+                            const adist2 = adx * adx + ady * ady;
+                            if (adist2 > 0.000001 && adist2 < personalSpace * personalSpace) {
+                                const adist = Math.sqrt(adist2);
                                 const push = (personalSpace - adist) / personalSpace;
                                 spX += (adx / adist) * push;
                                 spY += (ady / adist) * push;
@@ -1327,10 +1344,13 @@ class Sim {
                         continue;
                     }
                 }
-                const hold = (0, tactics_1.backlineHoldDistance)(u, t, this.units, holdFree) ?? asnHold ?? (0, tactics_1.pincerWingHoldDistance)(u, t, this.units, teamStrike, pincerWing !== null && pincerWing.upper + pincerWing.lower > 0); // cánh gọng kìm tập kết ở sườn tới khi trung tâm giao chiến (B17)
+                const backHold = (0, tactics_1.backlineHoldDistance)(u, t, this.units, holdFree);
+                const hold = backHold ?? asnHold ?? (0, tactics_1.pincerWingHoldDistance)(u, t, this.units, teamStrike, pincerWing !== null && pincerWing.upper + pincerWing.lower > 0); // cánh gọng kìm tập kết ở sườn tới khi trung tâm giao chiến (B17)
                 const step = hold === null ? baseStep : Math.max(0, Math.min(baseStep, dist - hold));
                 // Hậu tuyến đứng lố phía trước tiền tuyến (ví dụ lúc đặt quân) thì tự lùi về đường giữ thay vì đứng yên (tactics.ts backlineRetreatDistance); lùi thẳng ra xa mục tiêu
-                const over = Math.max((0, tactics_1.backlineRetreatDistance)(u, t, this.units, dist, holdFree), (0, tactics_1.assassinRetreatDistance)(u, t, this.units, dist, holdFree));
+                const backOver = backHold !== null ? Math.max(0, backHold - tactics_1.BACKLINE_RETREAT_SLACK - dist) : 0;
+                const asnOver = asnHold !== null ? Math.max(0, asnHold - tactics_1.BACKLINE_RETREAT_SLACK - dist) : 0;
+                const over = Math.max(backOver, asnOver);
                 // Che chắn (peel) NGOÀI tầm: hậu tuyến bị áp sát thì rút về tiền tuyến dù mục tiêu chưa tới tầm đánh. Không được bước lọt vào vạch giữ (reach*RANGED_HOLD_FRAC) để hợp đồng hai pha khớp, và không bước vào vùng thiên thạch. Bỏ qua `hold` #3 (an toàn hơn giữ hàng).
                 const flee = (0, tactics_1.peelRetreatDir)(u, this.units);
                 if (flee) {
@@ -1391,19 +1411,22 @@ class Sim {
         const cellSpan = Math.ceil(radius / CELL);
         const cx = cellX(u.x);
         const cy = cellY(u.y);
+        const radius2 = radius * radius;
         for (let gy = Math.max(0, cy - cellSpan); gy <= Math.min(ROWS - 1, cy + cellSpan); gy++) {
             for (let gx = Math.max(0, cx - cellSpan); gx <= Math.min(COLS - 1, cx + cellSpan); gx++) {
                 const cell = grid[gy * COLS + gx];
-                if (!cell)
+                if (cell.length === 0)
                     continue;
-                for (const enemy of cell) {
+                for (let i = 0; i < cell.length; i++) {
+                    const enemy = cell[i];
                     if (!enemy.alive || enemy.id === ignoreEnemyId)
                         continue;
                     const ex = u.x - enemy.x;
                     const ey = u.y - enemy.y;
-                    const d = Math.hypot(ex, ey);
-                    if (d < 0.001 || d >= radius)
+                    const d2 = ex * ex + ey * ey;
+                    if (d2 < 0.000001 || d2 >= radius2)
                         continue;
+                    const d = Math.sqrt(d2);
                     const push = 1 - d / radius;
                     out.x += (ex / d) * push;
                     out.y += (ey / d) * push;
@@ -1453,30 +1476,41 @@ class Sim {
         if (!nearest)
             return null;
         // Mốc vùng gần = địch gần nhất nhìn thấy được KHÔNG miễn thương; nếu ai cũng miễn thương thì đành đánh người gần nhất
-        let nearestOpenD = Infinity;
-        for (const e of this.units) {
+        let nearestOpenD2 = Infinity;
+        for (let i = 0; i < this.units.length; i++) {
+            const e = this.units[i];
             if (!e.alive || e.team === u.team || (0, combat_1.isImmune)(e, nowSec) || !(0, bush_1.canSee)(u, e, nowSec))
                 continue;
-            nearestOpenD = Math.min(nearestOpenD, Math.hypot(e.x - u.x, e.y - u.y));
+            const dx = e.x - u.x;
+            const dy = e.y - u.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < nearestOpenD2)
+                nearestOpenD2 = d2;
         }
-        if (nearestOpenD === Infinity)
+        if (nearestOpenD2 === Infinity)
             return nearest;
+        const nearestOpenD = Math.sqrt(nearestOpenD2);
         const fighterAssassin = (0, tactics_1.isFighterAssassin)(u); // Đấu sĩ+Sát thủ (Charizard): dùng tầm quét xa của sát thủ nhưng chấm điểm theo HÀNG địch, không theo "kẻ lẻ"
         const assassin = (0, assassin_1.isAssassin)(u);
         const dive = (0, tactics_1.diveActive)(u, this.units); // Tanker+Đấu sĩ (Regigigas) khi tuyến đầu địch yếu: ép hàng sau (tactics.ts diveActive)
         // Sát thủ quét xa hơn để thấy kẻ lẻ, và phạt địch đứng cùng đám (isolationFactor)
         const baseLimit = assassin ? Math.max(nearestOpenD * 1.6 + 40, assassin_1.ASSASSIN_SCAN_RANGE) : nearestOpenD * 1.6 + 40;
         const limit = dive ? Math.max(baseLimit, tactics_1.DIVE_SCAN_RANGE) : baseLimit; // ép hàng sau cần thấy hậu tuyến ở xa
+        const limit2 = limit * limit;
         const faPlan = (0, tactics_1.fighterAssassinPlan)(u, this.units, limit, (e) => (0, combat_1.isImmune)(e, nowSec)); // bảng hàng địch (null nếu không phải combo / đội hình phẳng)
         let best = nearest;
         let bestScore = Infinity;
         const lookup = (id) => this.byId.get(id);
-        for (const e of this.units) {
+        for (let i = 0; i < this.units.length; i++) {
+            const e = this.units[i];
             if (!e.alive || e.team === u.team || (0, combat_1.isImmune)(e, nowSec) || !(0, bush_1.canSee)(u, e, nowSec))
                 continue; // bỏ qua người đang miễn 100% sát thương hoặc ẩn trong bụi
-            const d = Math.hypot(e.x - u.x, e.y - u.y);
-            if (d > limit)
+            const dx = e.x - u.x;
+            const dy = e.y - u.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 > limit2)
                 continue;
+            const d = Math.sqrt(d2);
             const hpFrac = e.maxHp > 0 ? Math.max(0, e.hp) / e.maxHp : 1;
             const score = d * (0.5 + 0.5 * hpFrac) * (assassin && !fighterAssassin ? (0, assassin_1.isolationFactor)(this.units, e) : 1) * (0, tactics_1.targetClassFactor)(u, e, this.units, lookup) * (faPlan ? (0, tactics_1.fighterAssassinTargetFactor)(faPlan, e) : 1) * (dive ? (0, tactics_1.diveTargetFactor)(e) : 1) * (0, tactics_1.blitzkriegTargetFactor)(u, e, this.teamPlans[u.team]) * (0, tactics_1.antiFocusFactor)((this.focusCount.get(e.id) ?? 0) - (u.targetId === e.id ? 1 : 0)) * (0.85 + this.rng() * 0.3);
             if (score < bestScore) {
@@ -1666,6 +1700,7 @@ class Sim {
                 bornAt: nowSec,
                 solidAt: nowSec + 0.1,
                 expireAt: nowSec + METEOR_ROCK_LIFE,
+                isMeteor: true,
             });
         }
         for (const u of this.units) {
@@ -1767,10 +1802,12 @@ class Sim {
     collideObstacles(nowSec) {
         if (this.obstacles.length === 0)
             return;
-        for (const o of this.obstacles) {
+        for (let oi = 0; oi < this.obstacles.length; oi++) {
+            const o = this.obstacles[oi];
             if (nowSec < o.solidAt)
                 continue;
-            for (const u of this.units) {
+            for (let ui = 0; ui < this.units.length; ui++) {
+                const u = this.units[ui];
                 if (!u.alive || u.isTimeFrozen)
                     continue;
                 const dx = u.x - o.x;
@@ -1778,9 +1815,10 @@ class Sim {
                 const min = o.r + u.size * 0.4;
                 if (dx >= min || dx <= -min || dy >= min || dy <= -min)
                     continue; // loại nhanh (địa hình có hàng trăm hình tròn)
-                const d = Math.hypot(dx, dy) || 0.0001;
-                if (d >= min)
+                const d2 = dx * dx + dy * dy;
+                if (d2 >= min * min)
                     continue;
+                const d = Math.sqrt(d2) || 0.0001;
                 const nx = dx / d;
                 const ny = dy / d;
                 const pen = min - d;
@@ -1804,15 +1842,24 @@ class Sim {
     }
     rebuildGrids() {
         for (const t of [0, 1]) {
-            const g = new Array(COLS * ROWS);
-            this.grids[t] = g;
+            const g = this.grids[t];
+            const dirty = this.dirtyCells[t];
+            for (let i = 0; i < dirty.length; i++) {
+                g[dirty[i]].length = 0;
+            }
+            dirty.length = 0;
         }
-        for (const u of this.units) {
+        for (let ui = 0; ui < this.units.length; ui++) {
+            const u = this.units[ui];
             if (!u.alive)
                 continue;
-            const g = this.grids[u.team];
+            const t = u.team;
+            const g = this.grids[t];
             const i = cellY(u.y) * COLS + cellX(u.x);
-            (g[i] || (g[i] = [])).push(u);
+            const cell = g[i];
+            if (cell.length === 0)
+                this.dirtyCells[t].push(i);
+            cell.push(u);
         }
     }
     /** Danh sách địch còn sống mà `u` nhìn thấy được (tính bụi cỏ `canSee`). */
@@ -1896,19 +1943,26 @@ class Sim {
     }
     /** Đẩy các unit chồng lên nhau ra xa (chỉ xét 3x3 ô lân cận của cả 2 team). */
     separate() {
-        for (const u of this.units) {
+        for (let ui = 0; ui < this.units.length; ui++) {
+            const u = this.units[ui];
             if (!u.alive)
                 continue;
             const cx = cellX(u.x);
             const cy = cellY(u.y);
+            const gyMin = Math.max(0, cy - 1);
+            const gyMax = Math.min(ROWS - 1, cy + 1);
+            const gxMin = Math.max(0, cx - 1);
+            const gxMax = Math.min(COLS - 1, cx + 1);
             for (const t of [0, 1]) {
                 const g = this.grids[t];
-                for (let gy = Math.max(0, cy - 1); gy <= Math.min(ROWS - 1, cy + 1); gy++) {
-                    for (let gx = Math.max(0, cx - 1); gx <= Math.min(COLS - 1, cx + 1); gx++) {
-                        const cell = g[gy * COLS + gx];
-                        if (!cell)
+                for (let gy = gyMin; gy <= gyMax; gy++) {
+                    const rowOff = gy * COLS;
+                    for (let gx = gxMin; gx <= gxMax; gx++) {
+                        const cell = g[rowOff + gx];
+                        if (cell.length === 0)
                             continue;
-                        for (const v of cell) {
+                        for (let vi = 0; vi < cell.length; vi++) {
+                            const v = cell[vi];
                             if (v === u || !v.alive)
                                 continue;
                             const dx = u.x - v.x;
@@ -1917,11 +1971,14 @@ class Sim {
                             if (Math.abs(dy) < 4) {
                                 dy = u.id > v.id ? 6 : -6;
                             }
-                            const d = Math.hypot(dx, dy) || 0.0001;
                             const min = ((u.size + v.size) / 2) * 0.95;
-                            if (d < min) {
+                            if (dx >= min || dx <= -min || dy >= min || dy <= -min)
+                                continue;
+                            const d2 = dx * dx + dy * dy;
+                            if (d2 < min * min) {
                                 // Quân đang bị đóng băng thời gian đứng yên tuyệt đối: chỉ bên kia bị đẩy ra
                                 if (!u.isTimeFrozen) {
+                                    const d = Math.sqrt(d2) || 0.0001;
                                     const push = (min - d) / 2;
                                     u.x += (dx / d) * push;
                                     u.y += (dy / d) * push;

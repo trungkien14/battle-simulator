@@ -6,6 +6,8 @@ exports.boostOutgoing = boostOutgoing;
 exports.onCrit = onCrit;
 exports.vampirismHeal = vampirismHeal;
 exports.tryRebirth = tryRebirth;
+exports.onHitTakenPassive = onHitTakenPassive;
+exports.justiceHeartPhysicalMult = justiceHeartPhysicalMult;
 exports.updatePassive = updatePassive;
 exports.computeAuraSlow = computeAuraSlow;
 exports.applyLunarAura = applyLunarAura;
@@ -24,6 +26,7 @@ exports.PASSIVE_BY_DEF = {
     dio: { id: 'vampirism', name: 'Vampirism', desc: 'Hồi ~16.15% sát thương thực gây ra bằng Muda (chỉ còn 40% mức hồi khi máu trên 80%).' },
     black_kyurem: { id: 'chilling_aura', name: 'Chilling Aura', desc: 'Làm chậm 30% tốc đánh và tốc chạy của kẻ địch trong vòng 3 tiles (60px).' },
     cresselia: { id: 'lunar_aura', name: 'Lunar Aura', desc: 'Mỗi giây hồi 0.5% maxHp cho bản thân và 1 đồng đội có % máu thấp nhất trong 90px (không cộng dồn).' },
+    keldeo: { id: 'justice_heart', name: 'Justice Heart', desc: 'Mỗi lần chịu sát thương từ một đòn: +4% công vật lý (tối đa 5 tầng = +20%), tự hết sau 6s từ lần bị đánh gần nhất. Không cộng khi né hoặc bị khiên chặn.' },
 };
 /** Multiscale: cứ MULTISCALE_MISSING_STEP (2%) máu đã mất = MULTISCALE_REDUCTION_STEP (1%) miễn thương, tuyến tính; tối đa 50% khi máu về 0. */
 const MULTISCALE_MISSING_STEP = 0.02;
@@ -46,6 +49,10 @@ const SLOW_START_BONUS = 0.25;
 const VAMPIRISM_RATE = 0.15 * (14 / 13);
 const VAMPIRISM_HIGH_HP_FRAC = 0.8;
 const VAMPIRISM_HIGH_HP_MULT = 0.4;
+/** Justice Heart (Keldeo): +4% công vật lý mỗi tầng, tối đa 5 tầng (+20%), hết sau 6s kể từ lần bị đánh gần nhất. */
+const JUSTICE_HEART_ATK_PER_STACK = 0.04;
+const JUSTICE_HEART_MAX_STACKS = 5;
+const JUSTICE_HEART_DURATION = 6;
 /** Tỷ lệ máu đã mất (0..1). */
 function missingHpFrac(u) {
     return u.maxHp > 0 ? Math.min(1, Math.max(0, 1 - u.hp / u.maxHp)) : 0;
@@ -95,8 +102,31 @@ function tryRebirth(u) {
     u.chargingSkill = undefined;
     return true;
 }
-/** Cập nhật passive theo thời gian mỗi tick (Slow Start của Regigigas). `nowSec` = thời gian sim kể từ lúc bắt đầu trận. */
-function updatePassive(u, nowSec) {
+/** Gọi khi `target` chịu sát thương thực (> 0, đã qua né đòn & khiên Protect): cộng tầng Justice Heart cho Keldeo. */
+function onHitTakenPassive(target) {
+    if (target.defId !== 'keldeo' || !target.alive)
+        return;
+    target.justiceHeartStacks = Math.min(JUSTICE_HEART_MAX_STACKS, (target.justiceHeartStacks ?? 0) + 1);
+    target.justiceHeartRemaining = JUSTICE_HEART_DURATION;
+}
+/** Hệ số công vật lý từ nội tại Justice Heart của Keldeo (1..1.2). */
+function justiceHeartPhysicalMult(u) {
+    if (u.defId !== 'keldeo' || !u.justiceHeartStacks)
+        return 1;
+    return 1 + u.justiceHeartStacks * JUSTICE_HEART_ATK_PER_STACK;
+}
+/** Cập nhật passive theo thời gian mỗi tick (Slow Start của Regigigas, Justice Heart của Keldeo). `nowSec` = thời gian sim kể từ lúc bắt đầu trận. */
+function updatePassive(u, nowSec, dt = 0) {
+    if (u.defId === 'keldeo') {
+        if (u.justiceHeartRemaining !== undefined && dt > 0) {
+            u.justiceHeartRemaining -= dt;
+            if (u.justiceHeartRemaining <= 0) {
+                u.justiceHeartRemaining = undefined;
+                u.justiceHeartStacks = undefined;
+            }
+        }
+        return;
+    }
     if (u.defId !== 'regigigas')
         return;
     const phase = u.slowStartPhase ?? 0;
