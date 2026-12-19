@@ -494,7 +494,7 @@
       "armor": 3.5,
       "magicDefense": 4.5,
       "attackSpeed": 1.1,
-      "moveSpeed": 44,
+      "moveSpeed": 40.92,
       "dodge": 0.04,
       "hpRegen": 6,
       "manaRegen": 15,
@@ -508,7 +508,7 @@
       {
         "id": "sacred_sword",
         "name": "Sacred Sword",
-        "manaCost": 50,
+        "manaCost": 53,
         "cooldown": 9.5,
         "range": 0,
         "multiplier": 0
@@ -516,7 +516,7 @@
       {
         "id": "secret_sword",
         "name": "Secret Sword",
-        "manaCost": 53,
+        "manaCost": 56,
         "cooldown": 6,
         "range": 105,
         "multiplier": 2.3
@@ -524,7 +524,7 @@
       {
         "id": "hydro_pump",
         "name": "Hydro Pump",
-        "manaCost": 53,
+        "manaCost": 56,
         "cooldown": 6,
         "range": 165,
         "multiplier": 2.1

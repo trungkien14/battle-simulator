@@ -54,6 +54,8 @@ function Portrait({ id, size, radius = 4 }: { id: string; size: number; radius?:
   );
 }
 const DT = 1 / 30; // fixed timestep: 30 tick/giây
+const SPEED_OPTIONS = [0.5, 1, 2, 4] as const;
+type BattleSpeed = (typeof SPEED_OPTIONS)[number];
 const TEAM_COLOR = ['#3b82f6', '#ef4444'];
 const EDGE = 90; // vùng sát mép màn hình (px) tự cuộn map khi đang kéo quân
 const EDGE_SPEED = 600; // px/giây
@@ -201,6 +203,12 @@ export default function App() {
   const [hudHidden, setHudHidden] = useState(false); // ẩn toàn bộ nút/HUD để quan sát trận; chỉ còn nút 👁 nhỏ để hiện lại
   const [togglesOpen, setTogglesOpen] = useState(false); // menu gộp: Âm thanh / Sự kiện / Kế hoạch (công tắc) + Địa hình & cỏ (nút random)
   const [planToasts, setPlanToasts] = useState<(PlanToast | null)[]>([null, null]); // chữ nổi đổi kế hoạch theo đội (0 = Xanh, 1 = Đỏ)
+  const [battleSpeed, setBattleSpeed] = useState<BattleSpeed>(1);
+  const [paused, setPaused] = useState(false);
+  const speedRef = useRef<BattleSpeed>(1);
+  const pausedRef = useRef(false);
+  speedRef.current = battleSpeed;
+  pausedRef.current = paused;
 
   const rootRef = useRef<any>(null);
   const origin = useRef({ x: 0, y: 0 }); // góc trên-trái của root trên màn hình
@@ -274,20 +282,23 @@ export default function App() {
       }
 
       // Trình diễn căng thẳng (chỉ trình diễn, không đổi kết quả): camera bám cặp cuối + nhạc dồn. Không còn slow-mo.
-      updateTension(sim, dt);
-      if (tension.focus && scaleRef.current > 0 && !dragRef.current && performance.now() - lastPanAt.current > 2000) {
-        const target = clampCam(tension.focus.x - areaRef.current.w / scaleRef.current / 2);
-        camRef.current += (target - camRef.current) * Math.min(1, dt * 3);
-        const targetY = clampCamY(tension.focus.y - areaRef.current.h / scaleRef.current / 2);
-        camYRef.current += (targetY - camYRef.current) * Math.min(1, dt * 3);
-        dirty = true;
+      if (!pausedRef.current) {
+        updateTension(sim, dt * speedRef.current);
+        if (tension.focus && scaleRef.current > 0 && !dragRef.current && performance.now() - lastPanAt.current > 2000) {
+          const target = clampCam(tension.focus.x - areaRef.current.w / scaleRef.current / 2);
+          camRef.current += (target - camRef.current) * Math.min(1, dt * 3);
+          const targetY = clampCamY(tension.focus.y - areaRef.current.h / scaleRef.current / 2);
+          camYRef.current += (targetY - camYRef.current) * Math.min(1, dt * 3);
+          dirty = true;
+        }
       }
       sound.setBgmIntensity(tension.level);
 
-      if (sim.phase === 'fighting') {
-        acc += dt;
+      if (sim.phase === 'fighting' && !pausedRef.current) {
+        acc += dt * speedRef.current;
+        const maxSteps = Math.max(2, Math.ceil(2 * speedRef.current));
         let steps = 0;
-        while (acc >= DT && steps < 2) {
+        while (acc >= DT && steps < maxSteps) {
           sim.step(DT);
           acc -= DT;
           steps++;
@@ -340,8 +351,10 @@ export default function App() {
         }
       } else {
         acc = 0;
-        lastPlan[0] = 'none'; // hết trận/đặt quân lại: trận sau báo lại từ đầu
-        lastPlan[1] = 'none';
+        if (sim.phase !== 'fighting') {
+          lastPlan[0] = 'none'; // hết trận/đặt quân lại: trận sau báo lại từ đầu
+          lastPlan[1] = 'none';
+        }
       }
       if (sim.phase === 'ended' && lastPhase === 'fighting') {
         sound.play('victory');
@@ -357,7 +370,7 @@ export default function App() {
         }
       }
       // App (đếm quân, trạng thái) chỉ cần cập nhật thưa hoặc khi đổi phase
-      if (sim.phase !== lastPhase || (sim.phase === 'fighting' && ++uiTick % 6 === 0)) {
+      if (sim.phase !== lastPhase || (sim.phase === 'fighting' && !pausedRef.current && ++uiTick % 6 === 0)) {
         lastPhase = sim.phase;
         setFrame((f) => f + 1);
       }
@@ -537,7 +550,22 @@ export default function App() {
   };
 
   const placing = sim.phase === 'placing';
-  const status = placing ? 'Đặt quân' : sim.phase === 'fighting' ? 'Đang đánh' : 'Kết thúc';
+  const fighting = sim.phase === 'fighting';
+  const status = placing ? 'Đặt quân' : fighting ? (paused ? 'Tạm dừng' : 'Đang đánh') : 'Kết thúc';
+  const togglePause = () => {
+    if (!fighting) return;
+    setPaused((p) => {
+      const next = !p;
+      pausedRef.current = next;
+      sound.setBgmPaused(next);
+      return next;
+    });
+    notifyRedraw();
+  };
+  const selectSpeed = (sp: BattleSpeed) => {
+    speedRef.current = sp;
+    setBattleSpeed(sp);
+  };
 
   const updateStat = (defId: string, key: StatKey, delta: number) => {
     setDefs((prev) =>
@@ -663,23 +691,23 @@ export default function App() {
       {/* Lớp UI nằm đè lên sân; box-none để vùng trống vẫn cho vuốt xuống sân */}
       {scale > 0 && (
         <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-          <View pointerEvents="none" style={s.topLeft}>
-            <View style={s.pill}>
+          <View pointerEvents="box-none" style={s.topLeft}>
+            <View pointerEvents="none" style={s.pill}>
               <View
                 style={[
                   s.phaseDot,
                   {
                     backgroundColor:
-                      sim.phase === 'fighting' ? '#22c55e' : sim.phase === 'ended' ? '#f59e0b' : '#38bdf8',
+                      fighting ? (paused ? '#fbbf24' : '#22c55e') : sim.phase === 'ended' ? '#f59e0b' : '#38bdf8',
                   },
                 ]}
               />
-              <Text style={s.pillText}>{sim.phase === 'fighting' ? `${status} · Hồi ${paceAt(sim.tick / 30).phase}` : status}</Text>
+              <Text style={s.pillText}>{fighting ? `${status} · Hồi ${paceAt(sim.tick / 30).phase}` : status}</Text>
               <View style={s.pillDivider} />
               <Text style={[s.teamCount, { color: '#60a5fa' }]}>Xanh {sim.count(0)}</Text>
               <Text style={s.teamSep}>·</Text>
               <Text style={[s.teamCount, { color: '#f87171' }]}>Đỏ {sim.count(1)}</Text>
-              {sim.phase === 'fighting' && (hudHidden || (planOn && (sim.planOf(0).kind !== 'none' || sim.planOf(1).kind !== 'none'))) && (
+              {fighting && (hudHidden || (planOn && (sim.planOf(0).kind !== 'none' || sim.planOf(1).kind !== 'none'))) && (
                 <>
                   <View style={s.pillDivider} />
                   <Text style={[s.teamCount, { color: '#60a5fa' }]}>{PLAN_LABEL[sim.planOf(0).kind] || '—'}</Text>
@@ -688,6 +716,26 @@ export default function App() {
                 </>
               )}
             </View>
+            {!hudHidden && sim.phase !== 'ended' && (
+              <View style={s.speedBar}>
+                {SPEED_OPTIONS.map((sp) => {
+                  const active = battleSpeed === sp;
+                  return (
+                    <Pressable
+                      key={sp}
+                      onPress={() => selectSpeed(sp)}
+                      style={({ pressed }) => [
+                        s.speedBtn,
+                        active && s.speedBtnActive,
+                        pressed && { opacity: 0.75 },
+                      ]}
+                    >
+                      <Text style={[s.speedBtnText, active && s.speedBtnTextActive]}>{`${sp}x`}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
           </View>
 
           <Pressable
@@ -938,21 +986,34 @@ export default function App() {
           </View>
 
           <View pointerEvents="box-none" style={[s.bottomRight, hudHidden && s.hudGone]}>
-            <PixelBtn
-              icon="▶"
-              label="Bắt đầu"
-              color="#16a34a"
-              dark="#14532d"
-              accent="#86efac"
-              disabled={!placing}
-              onPress={() => {
-                sim.start();
-                resetTension();
-                sound.play('start');
-                sound.startBgm();
-                redraw();
-              }}
-            />
+            {fighting ? (
+              <PixelBtn
+                icon={paused ? '▶' : '⏸'}
+                label={paused ? 'Tiếp tục' : 'Tạm dừng'}
+                color={paused ? '#16a34a' : '#d97706'}
+                dark={paused ? '#14532d' : '#78350f'}
+                accent={paused ? '#86efac' : '#fde68a'}
+                onPress={togglePause}
+              />
+            ) : (
+              <PixelBtn
+                icon="▶"
+                label="Bắt đầu"
+                color="#16a34a"
+                dark="#14532d"
+                accent="#86efac"
+                disabled={!placing}
+                onPress={() => {
+                  pausedRef.current = false;
+                  setPaused(false);
+                  sim.start();
+                  resetTension();
+                  sound.play('start');
+                  sound.startBgm();
+                  redraw();
+                }}
+              />
+            )}
             <PixelBtn
               icon="↺"
               label="Chơi lại"
@@ -960,6 +1021,8 @@ export default function App() {
               dark="#0f172a"
               accent="#fbbf24"
               onPress={() => {
+                pausedRef.current = false;
+                setPaused(false);
                 sim.restartBattle();
                 resetTension();
                 sound.stopBgm();
@@ -973,6 +1036,8 @@ export default function App() {
               dark="#0f172a"
               accent="#f87171"
               onPress={() => {
+                pausedRef.current = false;
+                setPaused(false);
                 sim.clearAll();
                 resetTension();
                 sound.stopBgm();
@@ -1204,7 +1269,33 @@ function UnitCard(p: {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0b1120' },
 
-  topLeft: { position: 'absolute', top: 10, left: 16 },
+  topLeft: { position: 'absolute', top: 10, left: 16, alignItems: 'flex-start', gap: 6 },
+  speedBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    borderWidth: 1,
+    borderColor: 'rgba(148, 163, 184, 0.28)',
+    borderRadius: 8,
+    padding: 2,
+    gap: 2,
+  },
+  speedBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  speedBtnActive: {
+    backgroundColor: '#2563eb',
+  },
+  speedBtnText: {
+    color: '#94a3b8',
+    fontWeight: '800',
+    fontSize: 11,
+  },
+  speedBtnTextActive: {
+    color: '#f8fafc',
+  },
   hudGone: { display: 'none' },
   hideBtn: { position: 'absolute', top: 10, right: 16, zIndex: 30 },
   topRight: { position: 'absolute', top: 10, right: 16, flexDirection: 'column', alignItems: 'flex-end', gap: 6, zIndex: 20 },

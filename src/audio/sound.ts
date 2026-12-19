@@ -144,6 +144,16 @@ class SoundManager {
     }
   }
 
+  setBgmPaused(paused: boolean) {
+    try {
+      if (!this.bgmPlayer || !this.isBgmPlaying) return;
+      if (paused) this.bgmPlayer.pause();
+      else if (!this.muted) this.bgmPlayer.play();
+    } catch {
+      // Bỏ qua lỗi
+    }
+  }
+
   play(effect: SoundEffect, volume = 1.0) {
     if (this.muted) return;
 
